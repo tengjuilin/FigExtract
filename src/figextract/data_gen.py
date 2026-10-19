@@ -3,6 +3,8 @@
 simple    : one value per group, seed = img_idx            (archive 01, 79, 101)
 replicate : 20 replicates per group, seed = img_idx*100+6  (archive 10/20/38/50/60 scheme, 1 factor)
 complex   : x1 × hue design, 20 replicates, seed = img_idx*100+6
+log axes  : simple loguniform (archive 101); replicates lognormal per group (median loguniform 0.2-20,
+            log-SD U(0.2, 0.5)) so values span ~2 decades inside 1e-2..1e2 and Mean - SD stays > 0.
 """
 
 from __future__ import annotations
@@ -32,13 +34,17 @@ def replicate_data(spec: TaskSpec, img_idx: int) -> pd.DataFrame:
     n_bar = n_x1 * n_x2
     seed = int(img_idx) * 100 + 6
     np.random.seed(seed)
-    true_means = np.random.uniform(20, 80, n_bar)
-    true_stds = np.random.uniform(5, 20, n_bar)
+    if spec.yscale == "log":
+        medians = np.exp(np.random.uniform(np.log(0.2), np.log(20), n_bar))
+        sigmas = np.random.uniform(0.2, 0.5, n_bar)
+        draw = [np.random.lognormal(np.log(medians[i]), sigmas[i], n_rep) for i in range(n_bar)]
+    else:
+        true_means = np.random.uniform(20, 80, n_bar)
+        true_stds = np.random.uniform(5, 20, n_bar)
+        draw = [np.random.normal(loc=true_means[i], scale=true_stds[i], size=n_rep) for i in range(n_bar)]
     x1 = np.array([[spec.x1_labels()[i]] * n_rep for i in range(n_x1)] * n_x2).flatten()
     x2 = np.array([[spec.x2_labels()[i]] * n_rep * n_x1 for i in range(n_x2)]).flatten()
-    y = np.array(
-        [np.random.normal(loc=true_means[i], scale=true_stds[i], size=n_rep) for i in range(n_bar)]
-    ).flatten()
+    y = np.array(draw).flatten()
     return pd.DataFrame({"x1": x1, "x2": x2, "y": y})
 
 

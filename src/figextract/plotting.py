@@ -68,6 +68,8 @@ def _simple(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
         (ax.barh if horizontal else ax.bar)(x, y)
     elif spec.plot_kind == "line":
         ax.plot(*((y, x) if horizontal else (x, y)), marker="o")
+    elif spec.plot_kind == "point":
+        ax.plot(*((y, x) if horizontal else (x, y)), marker="o", markersize=4, linestyle="none")  # = point replicate
     elif spec.plot_kind == "pie":
         ax.pie(y, labels=x)
     else:
@@ -92,6 +94,7 @@ def _line(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
         sub = raw if h is None else raw[raw["x2"] == h]
         g = sub.groupby("x1")["y"]
         m, s = g.mean().reindex(spec.x1_labels()), g.std().reindex(spec.x1_labels())
+        s = s if spec.error else None
         kw = dict(fmt="-o", capsize=4, elinewidth=1.1, markersize=5, label=h, zorder=5)
         if spec.orientation == "horizontal":
             ax.errorbar(m, pos + off, xerr=s, **kw)
@@ -111,9 +114,10 @@ def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
     xy, hue = _xy(spec), _hue(spec)
     complex_ = spec.design == "complex"
     kind = spec.plot_kind
+    errorbar = "sd" if spec.error else None
     if kind == "bar":
         sns.barplot(
-            data=raw, **xy, **hue, errorbar="sd", capsize=0.25, linewidth=0.5,
+            data=raw, **xy, **hue, errorbar=errorbar, capsize=0.25, linewidth=0.5,
             err_kws={"lw": 1.1}, ax=ax,
         )
     elif kind == "mean":
@@ -124,7 +128,7 @@ def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
         )
     elif kind == "point":
         sns.pointplot(
-            data=raw, **xy, **hue, errorbar="sd", capsize=0.1, linewidth=0, linestyle="-",
+            data=raw, **xy, **hue, errorbar=errorbar, capsize=0.1, linewidth=0, linestyle="-",
             markersize=4, zorder=10, dodge=0, err_kws={"lw": 1.1}, ax=ax,
         )
     elif kind == "line":
@@ -132,11 +136,12 @@ def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
     elif kind == "box":
         sns.boxplot(data=raw, **xy, **hue, showfliers=False, zorder=0, ax=ax)
     elif kind == "violin":
-        sns.violinplot(data=raw, **xy, **hue, inner="quart", alpha=0.75, zorder=0, ax=ax)
+        # log axes: cut=0 (default KDE tails would extend to <= 0) and equal widths (with equal
+        # areas in data units, high-valued groups shrink to hairlines once the axis is log)
+        cut = {"cut": 0, "density_norm": "width"} if spec.yscale == "log" else {}
+        sns.violinplot(data=raw, **xy, **hue, inner="quart", alpha=0.75, zorder=0, ax=ax, **cut)
     else:
         raise ValueError(kind)
-    if spec.points:
-        _swarm(spec, raw, ax, size=2 if kind == "violin" else 4)
 
 
 def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str) -> None:
@@ -149,6 +154,8 @@ def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str) -> None:
         else:
             _replicate(spec, raw, ax)
         if spec.plot_kind != "pie":
+            # scale is set AFTER the aggregate plot so seaborn computes arithmetic mean ± SD and
+            # linear quartiles (with a log axis already in place it aggregates in log space)
             lim = (spec.axis_min, spec.axis_max)
             if spec.orientation == "horizontal":
                 ax.set_xscale(spec.yscale)
@@ -158,6 +165,9 @@ def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str) -> None:
                 ax.set_ylim(*lim)
             ax.set_xlabel(X_LABEL)
             ax.set_ylabel(Y_LABEL)
+        if spec.points:
+            # after the scale: swarm layout is computed in screen space
+            _swarm(spec, raw, ax, size=2 if spec.plot_kind == "violin" else 4)
         ax.set_box_aspect(1)
         if complex_:
             sns.move_legend(ax, loc="upper left", bbox_to_anchor=(1.02, 1.02), title="Hue")

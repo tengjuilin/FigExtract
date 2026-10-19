@@ -19,10 +19,31 @@ from figextract.tasks import figextract
 
 # ---------- specs / ground truth ----------
 def test_task_registry():
-    assert len(TASKS) == 28
-    assert "38_pointplot_horizontal_error_point_complex" in TASKS
+    from collections import Counter
+
+    from figextract.specs import ARCHIVE_ALIASES
+
+    kinds = Counter(s.plot_kind for s in TASKS.values())
+    assert kinds == {"bar": 32, "line": 32, "mean": 16, "point": 16, "box": 16, "violin": 16, "pie": 1}
+    assert not any(s.plot_kind in ("mean", "box", "violin") and not s.error for s in TASKS.values())
+    assert not any(s.plot_kind == "point" and s.points for s in TASKS.values())
+    assert len({(s.plot_kind, s.orientation, s.error, s.points, s.design == "complex", s.yscale)
+                for s in TASKS.values()}) == len(TASKS)
+    assert all(get_spec(a).name == n for a, n in ARCHIVE_ALIASES.items())
     assert get_spec("38_pointplot_horizontal_error_point_complex").n_x1 == 5
     assert get_spec("101_barplot_vertical_log").axis_span == pytest.approx(4.0)
+    assert get_spec("barplot_vertical").design == "simple"
+    assert get_spec("barplot_vertical_point").design == "replicate"
+
+
+@pytest.mark.parametrize("name", ["barplot_vertical_error_log", "violinplot_horizontal_error_point_complex_log"])
+def test_log_replicate_data_on_axis(name):
+    spec = get_spec(name)
+    for i in range(30):
+        raw, truth = make_data(spec, i)
+        assert raw["y"].between(spec.axis_min, spec.axis_max).all()
+        if "SD" in truth:
+            assert (truth["Mean"] - truth["SD"] > 0).all()  # lower error bar stays on the log axis
 
 
 @pytest.mark.parametrize("name", sorted(TASKS))
@@ -98,12 +119,22 @@ def test_screen_error_linear_and_log():
     e = value_errors(pd.DataFrame({"Group": ["A"], "Mean": [10.0]}), pd.DataFrame({"Group": ["A"], "Mean": [1.0]}), log)
     assert e.loc[0, "Percent Screen Error"] == pytest.approx(25.0)  # one decade of four
 
+    # log-axis SD: scored by the upper bar end (true Mean + SD); percent error stays relative to SD
+    log_sd = get_spec("barplot_vertical_error_log")
+    truth = pd.DataFrame({"Group": ["A"], "Mean": [5.0], "SD": [5.0]})
+    e = value_errors(pd.DataFrame({"Group": ["A"], "Mean": [5.0], "SD": [95.0]}), truth, log_sd).set_index("Stat")
+    assert e.loc["SD", "Percent Screen Error"] == pytest.approx(25.0)  # 10 -> 100: one decade
+    assert e.loc["SD", "Percent Error"] == pytest.approx(1800.0)
+    assert e.loc["SD", "Annotated"] == 95.0
+
 
 def test_prompts_render_all():
     for name in TASKS:
         for v in ("v0_archive", "v1_unified"):
             p = build_prompt(get_spec(name), v)
             assert "CSV" in p
+    assert "asymmetric" in build_prompt(get_spec("meanplot_vertical_error_log"))
+    assert "asymmetric" not in build_prompt(get_spec("meanplot_vertical_error"))
     assert ",".join(SPEC_C.columns) in build_prompt(SPEC_C)
 
 
@@ -124,7 +155,8 @@ def _echo_truth(tasks):
     return out
 
 
-@pytest.mark.parametrize("task", ["01_barplot_vertical", "50_boxplot_horizontal_error_point_complex", "79_pie"])
+@pytest.mark.parametrize("task", ["01_barplot_vertical", "50_boxplot_horizontal_error_point_complex", "79_pie",
+                                  "pointplot_horizontal_complex_log", "lineplot_vertical_point"])
 def test_end_to_end_mock(task, tmp_path):
     generate_task(get_spec(task), 2)
     model = get_model("mockllm/model", custom_outputs=_echo_truth([task]))
@@ -164,3 +196,5 @@ def test_export_includes_timing(tmp_path):
         assert c in s.columns
     assert (s["n_model_calls"] == 1).all() and s["latency_s"].notna().all()
     assert "max_connections" not in tables["merge_res_df"].columns
+    f = tables["final_res_df"].iloc[0]
+    assert (f["Experiment"], f["Plot Kind"], f["Design"], f["Axis"]) == ("barplot_vertical", "bar", "simple", "linear")

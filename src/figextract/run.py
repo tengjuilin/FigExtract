@@ -5,10 +5,11 @@
     uv run python -m figextract.run --tasks 01_barplot_vertical --n-figures 5 --epochs 1 --models openrouter/google/gemini-3.8-flash --yes
 
 Phases (dev budget plan, see CLAUDE.md):
-  p0  smoke           all tasks × 1 fig × 1 epoch
+  p0  smoke           all tasks × 1 fig × 1 epoch (archive-era: 28 tasks)
   p1  prompt tuning   6 tasks × 5 figs × 1 epoch × {v0_archive, v1_unified}
   p2  variance pilot  4 tasks × 30 figs × 3 epochs  -> power.py
   p3  reasoning       2 tasks × 10 figs × 1 epoch, reasoning_effort=medium
+  p4  factorial smoke all 129 factorial tasks × 1 fig × 1 epoch (p0 ran the 28 archive tasks)
 """
 
 from __future__ import annotations
@@ -22,18 +23,19 @@ from . import budget
 from .specs import TASKS
 
 P1_TASKS = [
-    "01_barplot_vertical", "10_barplot_horizontal_error_point_complex", "23_lineplot_vertical_error",
-    "50_boxplot_horizontal_error_point_complex", "79_pie", "101_barplot_vertical_log",
+    "barplot_vertical", "barplot_horizontal_error_point_complex", "lineplot_vertical_error",
+    "boxplot_horizontal_error_point_complex", "pie", "barplot_vertical_log",
 ]
 P2_TASKS = [
-    "01_barplot_vertical", "10_barplot_horizontal_error_point_complex",
-    "50_boxplot_horizontal_error_point_complex", "101_barplot_vertical_log",
+    "barplot_vertical", "barplot_horizontal_error_point_complex",
+    "boxplot_horizontal_error_point_complex", "barplot_vertical_log",
 ]
 PHASES = {
     "p0": dict(tasks=sorted(TASKS), n_figures=1, epochs=1, prompts=["v1_unified"]),
     "p1": dict(tasks=P1_TASKS, n_figures=5, epochs=1, prompts=["v0_archive", "v1_unified"]),
     "p2": dict(tasks=P2_TASKS, n_figures=30, epochs=3, prompts=["v1_unified"]),
     "p3": dict(tasks=P2_TASKS[:2], n_figures=10, epochs=1, prompts=["v1_unified"], reasoning="medium"),
+    "p4": dict(tasks=sorted(TASKS), n_figures=1, epochs=1, prompts=["v1_unified"]),
 }
 
 
@@ -98,8 +100,9 @@ def main() -> None:
             figextract(
                 task=t, n_figures=plan["n_figures"], epochs=plan["epochs"], prompt=p,
                 first_figure=args.first_figure, cost_limit=cfg["per_sample_cost_limit_usd"],
-                # P3 finding: medium reasoning on gemini-flash can exceed 4096 tokens and truncate the CSV
-                max_tokens=4096 if effort in ("none", "minimal") else 16384,
+                # gemini-flash can spend ~4k reasoning tokens even at "minimal" (P3, P4) and a 4096
+                # cap truncates the CSV; billing is per token used, cost_limit still caps a sample
+                max_tokens=16384,
             )
             for t in tasks
             for p in plan["prompts"]

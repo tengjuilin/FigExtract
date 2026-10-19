@@ -15,7 +15,7 @@ scientific figures, built on Inspect (https://inspect.aisi.org.uk/) with models 
 - Delegate mechanical/porting work to Sonnet subagents; keep design/scoring decisions here.
 
 ## Layout
-`src/figextract/`: `specs.py` (TaskSpec registry, 28 tasks) · `data_gen.py` (seeded data + truth) ·
+`src/figextract/`: `specs.py` (TaskSpec registry, 129-task factorial + archive aliases) · `data_gen.py` (seeded data + truth) ·
 `plotting.py` (renderers) · `generate.py` (CLI, contact sheet) · `prompts.py` · `parsing.py` ·
 `scoring.py` (scorer, metrics, epoch reducer) · `tasks.py` (Inspect `@task figextract`) ·
 `budget.py` (pricing, ledger) · `run.py` (budget-guarded runner, phases p0–p3) · `rescore.py` ·
@@ -41,10 +41,22 @@ uv run inspect view --log-dir logs                             # browse transcri
 ```
 
 ## Design decisions
-- **Tasks** = archive task IDs (bar/mean/line/point × vertical/horizontal × plain/error/error_point/complex,
-  + box, violin, pie, log bar). Only 01, 10, 20, 38, 50, 60, 79, 101 had archive code; the rest are
-  reconstructed from names (`error` = SD bars, `point` = swarm overlay, `complex` = 3×3 hue design, 5×3 for
-  pointplot). Lineplots are drawn manually (ax.errorbar, dodged to match swarmplot). `y_…_rot` is TODO (undefined).
+- **Tasks** = full factorial (129 = 128 + pie), named `{kind}plot_{orientation}[_error][_point][_complex][_log]`:
+  kind {bar, mean, line, point, box, violin} × orientation {vertical, horizontal} × error bars × raw points
+  (swarm) × design {simple = 10 groups, complex = 3×3 hue (5×3 for pointplot)} × axis {linear, log}.
+  Excluded: mean/box/violin without error (bars/whiskers/quartiles are intrinsic), pointplot with raw points
+  (convention). Counts: bar 32, line 32, mean/point/box/violin 16 each. Archive IDs (`01_…`, `101_…`) resolve
+  via `ARCHIVE_ALIASES` (`get_spec`, `task_dir`, export → canonical name); old logs keep working. Archive
+  37/38 map to `pointplot_*_error_complex` (they never drew points). Simple design with neither error nor
+  points uses one value per group (archive 01/21/101); anything showing replicates uses 20 replicates.
+  Export carries the factor columns (`Plot Kind, Orientation, Error Bars, Raw Points, Design, Axis`).
+  Lineplots are drawn manually (ax.errorbar, dodged to match swarmplot). `y_…_rot` is TODO (undefined).
+- **Log axes** (1e-2..1e2, 4 decades): truth is the ARITHMETIC mean ± SD (user decision). The renderer sets the
+  log scale AFTER the aggregate plot — seaborn aggregates in log space (geometric mean) if the axis is already
+  log, e.g. `log_scale=True`. Swarm is drawn after the scale. Replicate data are lognormal per group (median
+  loguniform 0.2–20, log-SD U(0.2,0.5)) so all points are on-axis and Mean − SD > 0 (tested, 30 figs).
+  Violins on log: `cut=0, density_norm="width"`. Prompt SD definition is log-specific (bars look asymmetric).
+  SD screen error on log = log10 error of the upper bar end (true Mean + SD) / 4 decades; % error stays on SD.
 - **Seeds**: simple designs `seed=img_idx`; replicate/complex `img_idx*100+6` (archive). Figures 0–19 match
   archive data; same seed across plot types → paired comparisons across chart types.
 - **Truth**: sample stats (mean, SD ddof=1, linear quartiles) = what seaborn/matplotlib draws.
@@ -76,10 +88,12 @@ uv run inspect view --log-dir logs                             # browse transcri
 | P1 | 6 tasks × 5 figs × 2 prompts × 3 models | $0.66 | $1.11 |
 | P2 | 4 tasks × 30 figs × 3 ep × 3 models | $3.96 | $5.68 |
 | P3 | 2 tasks × 10 figs × medium reasoning | $1.84 | $6.17 |
+| P4 | factorial smoke: 129 tasks × 1 fig × 1 ep × 3 models | $1.55 | $8.12 (+ $0.08 flash retry of 4 truncated → $8.21) |
 
-Remaining for tuning: ≈ $13.8. Measured cost/call (minimal reasoning, P2): flash ≈ $0.0038,
-sonnet-5.5 ≈ $0.0040, gpt-6.1-sol ≈ $0.0049. Full benchmark projection (28 tasks × 30 × 2 = 1,680
-calls/model): ≈ $6.4 (flash), $6.7 (sonnet), $8.2 (gpt) — run on a separate budget.
+Measured cost/call (minimal reasoning, P2): flash ≈ $0.0038, sonnet-5.5 ≈ $0.0040, gpt-6.1-sol ≈ $0.0049.
+Full benchmark projection with the factorial (129 tasks × 30 × 2 = 7,740 calls/model): ≈ $29 (flash),
+$31 (sonnet), $38 (gpt) — run on a separate budget. N=20,E=2 (meets ±0.25 per task) cuts this by a third;
+factor main effects pool many tasks, so per-task N can be lower than for the 28-task design.
 
 ## Findings log
 - P0: all 3 models parse 100% on all 28 tasks; median |screen error| ≈ 0.03–0.2 % of axis.
@@ -98,6 +112,13 @@ calls/model): ≈ $6.4 (flash), $6.7 (sonnet), $8.2 (gpt) — run on a separate 
   Sonnet reports 0 reasoning tokens even at medium via OpenRouter; flash used ~3.2k reasoning tokens
   and one answer truncated at max_tokens=4096 → runner now uses 16384 for efforts above minimal.
 
+- P4 (factorial smoke, 129 tasks, results/p4/): 100 % parse for all 3 models; only gaps were 4 gemini-flash
+  log box/violin answers truncated at max_tokens=4096 — flash spent ~3.9k reasoning tokens at "minimal"
+  (retry with 16384 used up to 8.3k, full coverage; logs/p4_flash_retry) → runner now always uses 16384.
+  Mean ln |screen error| (location stats): log axes are harder for every model (Δ ≈ +0.1 gpt, +0.6 sonnet,
+  +0.6 flash ln; median |Median| err on log box/violin 0.17 % vs 0.08 % linear); raw points hurt (Δ ≈ +0.4–0.5);
+  violin/box hardest kinds, mean/point easiest; orientation, error bars and design have small effects.
+  Single-figure smoke → treat as direction only.
 - Timing (P2, minimal reasoning, max_connections=10): median latency/figure sonnet-5.5 3.3 s (p90 5.4),
   flash 3.9 s (p90 16.6 — long tail), gpt-6.1-sol 9.1 s (p90 14.6). Wall time is 2–4× latency (queueing).
   Accuracy–time: gpt most accurate but slowest; sonnet fastest with mid accuracy.

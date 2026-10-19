@@ -26,6 +26,8 @@ import pandas as pd
 from inspect_ai.event import ModelEvent
 from inspect_ai.log import list_eval_logs, read_eval_log
 
+from .specs import get_spec
+
 ROOT = Path(__file__).resolve().parents[2]
 GROUP_COLS = ["Group X", "Group Hue"]
 
@@ -53,8 +55,11 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
     effort = (cfg.reasoning_effort if cfg else None) or "default"
     targs = log.eval.task_args or {}
     task, prompt = targs.get("task"), targs.get("prompt", "v1_unified")
+    spec = get_spec(task)
+    task = spec.name  # archive IDs in old logs -> factorial name
     base = {
         "Experiment": task,
+        **factors(spec),
         "Model": model,
         "Reasoning": effort,
         "Model Settings": f"{model} ({effort})",
@@ -105,9 +110,24 @@ def add_derived(long: pd.DataFrame) -> pd.DataFrame:
     return d
 
 
+FACTOR_COLS = ["Plot Kind", "Orientation", "Error Bars", "Raw Points", "Design", "Axis"]
+
+
+def factors(spec) -> dict:
+    """Factorial design factors of a task (for main-effect / interaction analysis)."""
+    return {
+        "Plot Kind": spec.plot_kind,
+        "Orientation": spec.orientation,
+        "Error Bars": spec.error,
+        "Raw Points": spec.points,
+        "Design": "complex" if spec.design == "complex" else "simple",
+        "Axis": spec.yscale,
+    }
+
+
 def to_wide(long: pd.DataFrame) -> pd.DataFrame:
     """One row per group; columns '<Stat> <metric>' as in archive merge_res_df."""
-    idx = ["Experiment", "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", "Iteration ID", *GROUP_COLS]
+    idx = ["Experiment", *FACTOR_COLS, "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", "Iteration ID", *GROUP_COLS]
     metrics = [c for c in long.columns if c not in idx + ["Stat", "Log", "max_connections"]]
     w = long.assign(**{"Group Hue": long["Group Hue"].fillna("")}).set_index(idx + ["Stat"])[metrics]
     w = w[~w.index.duplicated()].unstack("Stat")
@@ -130,7 +150,7 @@ def export(log_paths: list[str], out: Path, include_mock: bool = False) -> dict[
     long = add_derived(pd.DataFrame(values))
     samples_df = pd.DataFrame(samples)
     merge = to_wide(long)
-    keys = ["Experiment", "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", *GROUP_COLS]
+    keys = ["Experiment", *FACTOR_COLS, "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", *GROUP_COLS]
     final = merge.drop(columns="Iteration ID").groupby(keys, dropna=False).mean(numeric_only=True).reset_index()
     tables = {"values_long": long, "merge_res_df": merge, "final_res_df": final, "samples": samples_df}
     for name, df in tables.items():

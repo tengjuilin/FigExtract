@@ -1,8 +1,13 @@
-"""Task specifications: one TaskSpec per benchmark task (ported from archive/ task folders)."""
+"""Task specifications: one TaskSpec per benchmark task.
+
+Tasks are the full factorial of plot kind × orientation × error bars × raw points × design × axis
+scale (minus combinations that make no sense), plus the pie chart. Archive task IDs resolve as aliases.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import product
 from typing import Literal
 
 PlotKind = Literal["bar", "mean", "point", "line", "box", "violin", "pie"]
@@ -72,63 +77,80 @@ class TaskSpec:
         return [chr(65 + 23 + i) for i in range(self.n_x2)]  # X, Y, Z
 
 
+KINDS: list[PlotKind] = ["bar", "mean", "line", "point", "box", "violin"]
+ALWAYS_ERROR = {"mean", "box", "violin"}  # error bars / whiskers / quartiles are part of the plot
+NEVER_POINTS = {"point"}  # point plots conventionally show no raw data points
+LOG_AXIS = (1e-2, 1e2)
+
+# archive task IDs (archive/ folders, old logs) -> factorial task names
+ARCHIVE_ALIASES = {
+    "01_barplot_vertical": "barplot_vertical",
+    "02_barplot_horizontal": "barplot_horizontal",
+    "03_barplot_vertical_error": "barplot_vertical_error",
+    "04_barplot_horizontal_error": "barplot_horizontal_error",
+    "05_barplot_vertical_error_point": "barplot_vertical_error_point",
+    "06_barplot_horizontal_error_point": "barplot_horizontal_error_point",
+    "09_barplot_vertical_error_point_complex": "barplot_vertical_error_point_complex",
+    "10_barplot_horizontal_error_point_complex": "barplot_horizontal_error_point_complex",
+    "13_meanplot_vertical_error": "meanplot_vertical_error",
+    "14_meanplot_horizontal_error": "meanplot_horizontal_error",
+    "15_meanplot_vertical_error_point": "meanplot_vertical_error_point",
+    "16_meanplot_horizontal_error_point": "meanplot_horizontal_error_point",
+    "19_meanplot_vertical_error_point_complex": "meanplot_vertical_error_point_complex",
+    "20_meanplot_horizontal_error_point_complex": "meanplot_horizontal_error_point_complex",
+    "21_lineplot_vertical": "lineplot_vertical",
+    "22_lineplot_horizontal": "lineplot_horizontal",
+    "23_lineplot_vertical_error": "lineplot_vertical_error",
+    "24_lineplot_horizontal_error": "lineplot_horizontal_error",
+    "27_lineplot_vertical_error_point_complex": "lineplot_vertical_error_point_complex",
+    "28_lineplot_horizontal_error_point_complex": "lineplot_horizontal_error_point_complex",
+    "33_pointplot_vertical_error": "pointplot_vertical_error",
+    "34_pointplot_horizontal_error": "pointplot_horizontal_error",
+    # archive named every complex task "_error_point_complex"; its pointplots draw no raw points
+    "37_pointplot_vertical_error_point_complex": "pointplot_vertical_error_complex",
+    "38_pointplot_horizontal_error_point_complex": "pointplot_horizontal_error_complex",
+    "50_boxplot_horizontal_error_point_complex": "boxplot_horizontal_error_point_complex",
+    "60_violinplot_horizontal_error_point_complex": "violinplot_horizontal_error_point_complex",
+    "79_pie": "pie",
+    "101_barplot_vertical_log": "barplot_vertical_log",
+}
+# archive tasks that had figure-generation code (the rest of the factorial is reconstructed)
+ARCHIVE_CODED = {ARCHIVE_ALIASES[k] for k in (
+    "01_barplot_vertical", "10_barplot_horizontal_error_point_complex",
+    "20_meanplot_horizontal_error_point_complex", "38_pointplot_horizontal_error_point_complex",
+    "50_boxplot_horizontal_error_point_complex", "60_violinplot_horizontal_error_point_complex",
+    "79_pie", "101_barplot_vertical_log",
+)}
+
+
+def task_name(kind: str, orientation: str, error: bool, points: bool, complex_: bool, log: bool) -> str:
+    return (
+        f"{kind}plot_{orientation}" + ("_error" if error else "") + ("_point" if points else "")
+        + ("_complex" if complex_ else "") + ("_log" if log else "")
+    )
+
+
 def _variants() -> list[TaskSpec]:
+    """Full factorial: kind × orientation × error × points × design × axis, minus invalid cells."""
     specs: list[TaskSpec] = []
-    # (number vertical, number horizontal, kind, design, error, points, reconstructed_v, reconstructed_h)
-    table = [
-        (1, 2, "bar", "simple", False, False, False, True),
-        (3, 4, "bar", "replicate", True, False, True, True),
-        (5, 6, "bar", "replicate", True, True, True, True),
-        (9, 10, "bar", "complex", True, True, True, False),
-        (13, 14, "mean", "replicate", True, False, True, True),
-        (15, 16, "mean", "replicate", True, True, True, True),
-        (19, 20, "mean", "complex", True, True, True, False),
-        (21, 22, "line", "simple", False, False, True, True),
-        (23, 24, "line", "replicate", True, False, True, True),
-        (27, 28, "line", "complex", True, True, True, True),
-        (33, 34, "point", "replicate", True, False, True, True),
-        (37, 38, "point", "complex", True, False, True, False),
-    ]
-    for nv, nh, kind, design, error, points, rec_v, rec_h in table:
-        for num, orient, rec in ((nv, "vertical", rec_v), (nh, "horizontal", rec_h)):
-            # archive naming: complex tasks are always "_error_point_complex", even the
-            # pointplot ones, which draw no raw points (archive 38)
-            if design == "complex":
-                suffix = "_error_point_complex"
-            else:
-                suffix = ("_error" if error else "") + ("_point" if points else "")
-            name = f"{num:02d}_{kind}plot_{orient}{suffix}"
-            n_x1, n_x2 = (10, 1)
-            if design == "complex":
-                n_x1, n_x2 = (5, 3) if kind == "point" else (3, 3)
-            specs.append(
-                TaskSpec(
-                    name=name,
-                    plot_kind=kind,
-                    orientation=orient,
-                    design=design,
-                    error=error,
-                    points=points,
-                    n_x1=n_x1,
-                    n_x2=n_x2,
-                    reconstructed=rec,
-                )
+    for kind, orient, error, points, complex_, log in product(
+        KINDS, ("vertical", "horizontal"), (False, True), (False, True), (False, True), (False, True)
+    ):
+        if (kind in ALWAYS_ERROR and not error) or (kind in NEVER_POINTS and points):
+            continue
+        # one value per group when nothing shows the replicates (archive 01/21/101); else 20 replicates
+        design = "complex" if complex_ else ("replicate" if error or points else "simple")
+        n_x1, n_x2 = ((5, 3) if kind == "point" else (3, 3)) if complex_ else (10, 1)
+        name = task_name(kind, orient, error, points, complex_, log)
+        lo, hi = LOG_AXIS if log else (0.0, 100.0)
+        specs.append(
+            TaskSpec(
+                name=name, plot_kind=kind, orientation=orient, design=design, error=error, points=points,
+                yscale="log" if log else "linear", n_x1=n_x1, n_x2=n_x2, axis_min=lo, axis_max=hi,
+                reconstructed=name not in ARCHIVE_CODED,
             )
-    specs += [
-        TaskSpec(
-            "50_boxplot_horizontal_error_point_complex", "box", "horizontal", "complex",
-            error=False, points=True, n_x1=3, n_x2=3,
-        ),
-        TaskSpec(
-            "60_violinplot_horizontal_error_point_complex", "violin", "horizontal", "complex",
-            error=False, points=True, n_x1=3, n_x2=3,
-        ),
-        TaskSpec("79_pie", "pie", "none", "simple", n_x1=5),
-        TaskSpec(
-            "101_barplot_vertical_log", "bar", "vertical", "simple",
-            yscale="log", axis_min=1e-2, axis_max=1e2,
-        ),
-    ]
+        )
+    specs.append(TaskSpec("pie", "pie", "none", "simple", n_x1=5))
     return specs
 
 
@@ -139,6 +161,6 @@ TASKS: dict[str, TaskSpec] = {s.name: s for s in _variants()}
 
 def get_spec(name: str) -> TaskSpec:
     try:
-        return TASKS[name]
+        return TASKS[ARCHIVE_ALIASES.get(name, name)]
     except KeyError as e:
         raise KeyError(f"Unknown task {name!r}. Known: {sorted(TASKS)}") from e

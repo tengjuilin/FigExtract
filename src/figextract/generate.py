@@ -21,7 +21,7 @@ DEFAULT_N_FIGURES = 30
 
 
 def task_dir(task: str) -> Path:
-    return DATA_DIR / task
+    return DATA_DIR / get_spec(task).name  # archive aliases share the canonical task's data
 
 
 def generate_task(spec: TaskSpec, n_figures: int = DEFAULT_N_FIGURES) -> Path:

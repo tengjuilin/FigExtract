@@ -8,6 +8,12 @@ from __future__ import annotations
 
 from .specs import STAT_DEFINITIONS, TaskSpec
 
+# on a log axis the bar from Mean - SD to Mean + SD is drawn asymmetric, so "half-length" is wrong
+LOG_SD_DEFINITION = (
+    "the standard deviation in data units, i.e. the ± value such that the error bar runs from "
+    "Mean - SD to Mean + SD (it looks asymmetric on the log axis), NOT the error bar endpoint"
+)
+
 ROLE = "You are a very careful data annotator and experienced in data extraction from journal article figures."
 OUTPUT_ONLY = "Do not output any explanation. Only output the CSV text content without any extra wrapper."
 
@@ -21,7 +27,10 @@ def v1_unified(spec: TaskSpec) -> str:
         )
     else:
         groups = 'one row per group ("Group")'
-    stats = "\n".join(f"- {s}: {STAT_DEFINITIONS[s]}" for s in spec.stats)
+    defs = dict(STAT_DEFINITIONS)
+    if spec.yscale == "log":
+        defs["SD"] = LOG_SD_DEFINITION
+    stats = "\n".join(f"- {s}: {defs[s]}" for s in spec.stats)
     units = (
         "Report values as percentages (0-100)."
         if spec.plot_kind == "pie"
