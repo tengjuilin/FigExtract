@@ -39,6 +39,39 @@ PHASES = {
 }
 
 
+def build_tasks(models, plan, tasks, first_figure=0, max_connections=10, cost_limit=None) -> list:
+    """All (model, task, prompt) combinations for one concurrent eval call.
+
+    Models run concurrently, each with its own connection pool (max_connections is per model), so
+    max_tasks no longer throttles many small tasks. Reasoning effort is set on the model so the log
+    records it in model_generate_config (read by export).
+    """
+    from inspect_ai import task_with
+    from inspect_ai.model import GenerateConfig, get_model
+
+    from .tasks import figextract
+
+    out = []
+    for m in models:
+        effort = plan.get("reasoning", m["reasoning_effort"])
+        model = get_model(m["id"], config=GenerateConfig(reasoning_effort=effort, max_connections=max_connections))
+        out += [
+            task_with(
+                figextract(
+                    task=t, n_figures=plan["n_figures"], epochs=plan["epochs"], prompt=p,
+                    first_figure=first_figure, cost_limit=cost_limit,
+                    # gemini-flash can spend ~4k reasoning tokens even at "minimal" (P3, P4) and a 4096
+                    # cap truncates the CSV; billing is per token used, cost_limit still caps a sample
+                    max_tokens=16384,
+                ),
+                model=model,
+            )
+            for t in tasks
+            for p in plan["prompts"]
+        ]
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--phase", choices=sorted(PHASES))
@@ -49,7 +82,8 @@ def main() -> None:
     ap.add_argument("--epochs", type=int)
     ap.add_argument("--prompts", nargs="*")
     ap.add_argument("--reasoning", help="override reasoning_effort for all models")
-    ap.add_argument("--max-connections", type=int, default=10)
+    ap.add_argument("--max-connections", type=int, default=10, help="concurrent API calls per model")
+    ap.add_argument("--max-tasks", type=int, help="concurrent tasks across all models (default: all)")
     ap.add_argument("--yes", action="store_true", help="actually run (otherwise estimate only)")
     args = ap.parse_args()
 
@@ -91,36 +125,19 @@ def main() -> None:
     budget.register_costs()
     from inspect_ai import eval as inspect_eval
 
-    from .tasks import figextract
-
-    log_dir = budget.LOG_DIR / (args.phase or "adhoc")
-    for m in models:
-        effort = plan.get("reasoning", m["reasoning_effort"])
-        task_objs = [
-            figextract(
-                task=t, n_figures=plan["n_figures"], epochs=plan["epochs"], prompt=p,
-                first_figure=args.first_figure, cost_limit=cfg["per_sample_cost_limit_usd"],
-                # gemini-flash can spend ~4k reasoning tokens even at "minimal" (P3, P4) and a 4096
-                # cap truncates the CSV; billing is per token used, cost_limit still caps a sample
-                max_tokens=16384,
-            )
-            for t in tasks
-            for p in plan["prompts"]
-        ]
-        inspect_eval(
-            task_objs,
-            model=m["id"],
-            reasoning_effort=effort,
-            log_dir=str(log_dir),
-            max_connections=args.max_connections,
-            max_tasks=4,
-            fail_on_error=0.2,
-            tags=[args.phase or "adhoc", f"effort={effort}"],
-            display="plain",
-        )
-        print(f"spent so far: ${budget.spent():.3f}")
-        if budget.spent() > cap:
-            sys.exit("STOP: budget cap reached")
+    task_objs = build_tasks(models, plan, tasks, args.first_figure, args.max_connections,
+                            cfg["per_sample_cost_limit_usd"])
+    inspect_eval(
+        task_objs,
+        log_dir=str(budget.LOG_DIR / (args.phase or "adhoc")),
+        max_tasks=args.max_tasks or len(task_objs),
+        fail_on_error=0.2,
+        tags=[args.phase or "adhoc"],
+        display="plain",
+    )
+    print(f"spent so far: ${budget.spent():.3f}")
+    if budget.spent() > cap:
+        sys.exit("WARNING: budget cap exceeded")
 
 
 if __name__ == "__main__":

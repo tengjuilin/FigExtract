@@ -76,6 +76,12 @@ uv run inspect view --log-dir logs                             # browse transcri
   queueing under `max_connections`; NOT comparable across runs), `output_tps`, `retries`, `cache_hit`
   (exclude hits). Latency depends on OpenRouter provider routing/load and time of day — for a fair timing
   comparison run models interleaved in the same session with a fixed `--max-connections`.
+- **Concurrency**: `run.py` submits every (model × task × prompt) as ONE `inspect_eval` call (`build_tasks`,
+  `task_with(model=…)`): models run in parallel, each with its own pool of `--max-connections` (default 10,
+  per model), and `--max-tasks` defaults to all tasks (the old sequential-per-model loop with max_tasks=4
+  left most connections idle on small tasks like P4). Reasoning effort sits on the model's GenerateConfig,
+  so logs still record it in `model_generate_config`. Budget is guarded pre-flight and by per-sample
+  `cost_limit`; there is no longer a stop between models.
 - **Reasoning**: OpenRouter rejects `reasoning_effort=none` for gpt-6.1-sol and claude-sonnet-5.5
   ("Reasoning is mandatory"); `minimal` is the lowest setting for all three dev models.
 - **GPT image tokens**: gpt-6.1-sol reports ~550 input tokens/call vs ~1050–1250 for others (detail=auto

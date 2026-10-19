@@ -198,3 +198,20 @@ def test_export_includes_timing(tmp_path):
     assert "max_connections" not in tables["merge_res_df"].columns
     f = tables["final_res_df"].iloc[0]
     assert (f["Experiment"], f["Plot Kind"], f["Design"], f["Axis"]) == ("barplot_vertical", "bar", "simple", "linear")
+
+
+def test_runner_runs_models_concurrently(tmp_path):
+    from figextract.run import build_tasks
+
+    tasks = ["01_barplot_vertical", "79_pie"]
+    for t in tasks:
+        generate_task(get_spec(t), 1)
+    models = [{"id": "mockllm/a", "reasoning_effort": "minimal"}, {"id": "mockllm/b", "reasoning_effort": "low"}]
+    objs = build_tasks(models, dict(n_figures=1, epochs=1, prompts=["v1_unified"]), tasks, max_connections=7)
+    logs = inspect_eval(objs, log_dir=str(tmp_path), max_tasks=len(objs), display="none")
+    assert sorted((l.eval.model, l.eval.task_args["task"]) for l in logs) == [
+        (m, t) for m in ("mockllm/a", "mockllm/b") for t in tasks]
+    cfg = {l.eval.model: l.eval.model_generate_config for l in logs}
+    assert cfg["mockllm/a"].reasoning_effort == "minimal" and cfg["mockllm/b"].reasoning_effort == "low"
+    assert cfg["mockllm/a"].max_connections == 7
+    assert all(l.status == "success" for l in logs)
