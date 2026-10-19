@@ -1,0 +1,124 @@
+"""Budget-guarded eval runner (real models via OpenRouter).
+
+    uv run python -m figextract.run --phase p0            # print estimate only
+    uv run python -m figextract.run --phase p0 --yes      # run it
+    uv run python -m figextract.run --tasks 01_barplot_vertical --n-figures 5 --epochs 1 --models openrouter/google/gemini-3.8-flash --yes
+
+Phases (dev budget plan, see CLAUDE.md):
+  p0  smoke           all tasks × 1 fig × 1 epoch
+  p1  prompt tuning   6 tasks × 5 figs × 1 epoch × {v0_archive, v1_unified}
+  p2  variance pilot  4 tasks × 30 figs × 3 epochs  -> power.py
+  p3  reasoning       2 tasks × 10 figs × 1 epoch, reasoning_effort=medium
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from dotenv import load_dotenv
+
+from . import budget
+from .specs import TASKS
+
+P1_TASKS = [
+    "01_barplot_vertical", "10_barplot_horizontal_error_point_complex", "23_lineplot_vertical_error",
+    "50_boxplot_horizontal_error_point_complex", "79_pie", "101_barplot_vertical_log",
+]
+P2_TASKS = [
+    "01_barplot_vertical", "10_barplot_horizontal_error_point_complex",
+    "50_boxplot_horizontal_error_point_complex", "101_barplot_vertical_log",
+]
+PHASES = {
+    "p0": dict(tasks=sorted(TASKS), n_figures=1, epochs=1, prompts=["v1_unified"]),
+    "p1": dict(tasks=P1_TASKS, n_figures=5, epochs=1, prompts=["v0_archive", "v1_unified"]),
+    "p2": dict(tasks=P2_TASKS, n_figures=30, epochs=3, prompts=["v1_unified"]),
+    "p3": dict(tasks=P2_TASKS[:2], n_figures=10, epochs=1, prompts=["v1_unified"], reasoning="medium"),
+}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--phase", choices=sorted(PHASES))
+    ap.add_argument("--tasks", nargs="*")
+    ap.add_argument("--models", nargs="*", help="override configs/models.yaml ids")
+    ap.add_argument("--n-figures", type=int)
+    ap.add_argument("--first-figure", type=int, default=0)
+    ap.add_argument("--epochs", type=int)
+    ap.add_argument("--prompts", nargs="*")
+    ap.add_argument("--reasoning", help="override reasoning_effort for all models")
+    ap.add_argument("--max-connections", type=int, default=10)
+    ap.add_argument("--yes", action="store_true", help="actually run (otherwise estimate only)")
+    args = ap.parse_args()
+
+    plan = dict(PHASES.get(args.phase, {}))
+    for k in ("tasks", "n_figures", "epochs", "prompts"):
+        if getattr(args, k) is not None:
+            plan[k] = getattr(args, k)
+    if args.reasoning:
+        plan["reasoning"] = args.reasoning
+    if not plan.get("tasks"):
+        ap.error("give --phase or --tasks")
+    plan.setdefault("n_figures", 30)
+    plan.setdefault("epochs", 2)
+    plan.setdefault("prompts", ["v1_unified"])
+    tasks = sorted(TASKS) if plan["tasks"] == ["all"] else plan["tasks"]
+
+    cfg = budget.load_config()
+    models = [m for m in cfg["models"] if not args.models or m["id"] in args.models]
+    models += [{"id": m, "reasoning_effort": "none"} for m in (args.models or []) if m not in [x["id"] for x in models]]
+    pricing = budget.load_pricing()
+    if any(m["id"] not in pricing for m in models):
+        pricing = budget.fetch_pricing(sorted({m["id"] for m in models} | set(pricing)))
+
+    n_calls = len(tasks) * plan["n_figures"] * plan["epochs"] * len(plan["prompts"])
+    est = {}
+    for m in models:
+        effort = plan.get("reasoning", m["reasoning_effort"])
+        est[m["id"]] = budget.estimate_cost(m["id"], n_calls, effort)
+        print(f"{m['id']:45s} effort={effort:8s} calls={n_calls:5d} est=${est[m['id']]:.3f}")
+    total_est, spent, cap = sum(est.values()), budget.spent(), cfg["budget_cap_usd"]
+    print(f"estimate ${total_est:.3f} + spent ${spent:.3f} = ${total_est + spent:.3f} (cap ${cap:.2f})")
+    if total_est + spent > cap:
+        sys.exit("REFUSED: would exceed budget cap")
+    if not args.yes:
+        print("dry run; pass --yes to execute")
+        return
+
+    load_dotenv(budget.ROOT / ".env")
+    budget.register_costs()
+    from inspect_ai import eval as inspect_eval
+
+    from .tasks import figextract
+
+    log_dir = budget.LOG_DIR / (args.phase or "adhoc")
+    for m in models:
+        effort = plan.get("reasoning", m["reasoning_effort"])
+        task_objs = [
+            figextract(
+                task=t, n_figures=plan["n_figures"], epochs=plan["epochs"], prompt=p,
+                first_figure=args.first_figure, cost_limit=cfg["per_sample_cost_limit_usd"],
+                # P3 finding: medium reasoning on gemini-flash can exceed 4096 tokens and truncate the CSV
+                max_tokens=4096 if effort in ("none", "minimal") else 16384,
+            )
+            for t in tasks
+            for p in plan["prompts"]
+        ]
+        inspect_eval(
+            task_objs,
+            model=m["id"],
+            reasoning_effort=effort,
+            log_dir=str(log_dir),
+            max_connections=args.max_connections,
+            max_tasks=4,
+            fail_on_error=0.2,
+            tags=[args.phase or "adhoc", f"effort={effort}"],
+            display="plain",
+        )
+        print(f"spent so far: ${budget.spent():.3f}")
+        if budget.spent() > cap:
+            sys.exit("STOP: budget cap reached")
+
+
+if __name__ == "__main__":
+    main()

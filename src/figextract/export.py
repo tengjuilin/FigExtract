@@ -1,0 +1,128 @@
+"""Export Inspect logs to tidy tables for the analysis notebooks.
+
+    uv run python -m figextract.export [logs/p0 logs/p2 ...] [--out results]
+
+Writes:
+  results/values_long.parquet  one row per (model setting, task, image, epoch, group, stat)
+  results/merge_res_df.parquet wide per (…, group) with archive column names (<Stat> Annotated, …)
+  results/final_res_df.parquet merge_res_df averaged over epochs (archive `final_res_df`)
+  results/samples.parquet      one row per (…, image, epoch): parsed, coverage, tokens, cost, raw answer
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from inspect_ai.log import list_eval_logs, read_eval_log
+
+ROOT = Path(__file__).resolve().parents[2]
+GROUP_COLS = ["Group X", "Group Hue"]
+
+
+def _log_rows(path) -> tuple[list[dict], list[dict]]:
+    log = read_eval_log(path)
+    if log.status != "success" and not log.samples:
+        return [], []
+    model = log.eval.model.removeprefix("openrouter/")
+    cfg = log.eval.model_generate_config
+    effort = (cfg.reasoning_effort if cfg else None) or "default"
+    targs = log.eval.task_args or {}
+    task, prompt = targs.get("task"), targs.get("prompt", "v1_unified")
+    base = {
+        "Experiment": task,
+        "Model": model,
+        "Reasoning": effort,
+        "Model Settings": f"{model} ({effort})",
+        "Prompt": prompt,
+        "Log": Path(str(path)).name,
+    }
+    values, samples = [], []
+    for s in log.samples or []:
+        sc = (s.scores or {}).get("figextract_scorer")
+        usage = next(iter((s.model_usage or {}).values()), None)
+        meta = {**base, "Image ID": s.metadata.get("img_idx"), "Iteration ID": s.epoch - 1}
+        samples.append(
+            {
+                **meta,
+                "parsed": sc.value.get("parsed") if sc else 0.0,
+                "coverage": sc.value.get("coverage") if sc else 0.0,
+                "error": str(s.error.message) if s.error else None,
+                "input_tokens": usage.input_tokens if usage else None,
+                "output_tokens": usage.output_tokens if usage else None,
+                "reasoning_tokens": usage.reasoning_tokens if usage else None,
+                "cost": usage.total_cost if usage else None,
+                "answer": s.output.completion if s.output else None,
+                "explanation": sc.explanation if sc else None,
+            }
+        )
+        for v in (sc.metadata or {}).get("values", []) if sc else []:
+            row = {**meta, **v}
+            if "Group" in row:  # simple designs: single grouping column
+                row["Group X"] = row.pop("Group")
+                row["Group Hue"] = ""
+            values.append(row)
+    return values, samples
+
+
+def add_derived(long: pd.DataFrame) -> pd.DataFrame:
+    """Archive-style derived error columns on the long table."""
+    d = long
+    d["Absolute Error"] = d["Error"].abs()
+    d["Percent Absolute Error"] = d["Percent Error"].abs()
+    d["Percent Absolute Screen Error"] = d["Percent Screen Error"].abs()
+    with np.errstate(divide="ignore"):
+        d["log Percent Absolute Error"] = np.log(d["Percent Absolute Error"])
+        d["log Percent Absolute Screen Error"] = np.log(d["Percent Absolute Screen Error"])
+    d["Ground Truth Decimals"] = d["Ground Truth"].round(4) - np.floor(d["Ground Truth"])
+    d["Annotated Decimals"] = d["Annotated"].round(4) - np.floor(d["Annotated"])
+    return d
+
+
+def to_wide(long: pd.DataFrame) -> pd.DataFrame:
+    """One row per group; columns '<Stat> <metric>' as in archive merge_res_df."""
+    idx = ["Experiment", "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", "Iteration ID", *GROUP_COLS]
+    metrics = [c for c in long.columns if c not in idx + ["Stat", "Log"]]
+    w = long.assign(**{"Group Hue": long["Group Hue"].fillna("")}).set_index(idx + ["Stat"])[metrics]
+    w = w[~w.index.duplicated()].unstack("Stat")
+    w.columns = [f"{stat} {m}" for m, stat in w.columns]
+    return w.dropna(axis=1, how="all").reset_index()
+
+
+def export(log_paths: list[str], out: Path, include_mock: bool = False) -> dict[str, pd.DataFrame]:
+    infos = []
+    for p in log_paths:
+        infos += list_eval_logs(p, recursive=True)
+    values, samples = [], []
+    for info in infos:
+        if "/mock" in info.name and not include_mock:
+            continue
+        v, s = _log_rows(info)
+        values += v
+        samples += s
+    out.mkdir(parents=True, exist_ok=True)
+    long = add_derived(pd.DataFrame(values))
+    samples_df = pd.DataFrame(samples)
+    merge = to_wide(long)
+    keys = ["Experiment", "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", *GROUP_COLS]
+    final = merge.drop(columns="Iteration ID").groupby(keys, dropna=False).mean(numeric_only=True).reset_index()
+    tables = {"values_long": long, "merge_res_df": merge, "final_res_df": final, "samples": samples_df}
+    for name, df in tables.items():
+        df.to_parquet(out / f"{name}.parquet", index=False)
+        print(f"{name:14s} {df.shape} -> {out / (name + '.parquet')}")
+    return tables
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("logs", nargs="*", default=[str(ROOT / "logs")])
+    ap.add_argument("--out", default=str(ROOT / "results"))
+    ap.add_argument("--include-mock", action="store_true")
+    args = ap.parse_args()
+    export(args.logs, Path(args.out), args.include_mock)
+
+
+if __name__ == "__main__":
+    main()

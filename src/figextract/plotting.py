@@ -1,0 +1,167 @@
+"""Figure renderers. Styling and seaborn calls are ported from archive/*/figure-generation.ipynb."""
+
+from __future__ import annotations
+
+import warnings
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
+import seaborn as sns  # noqa: E402
+
+from .specs import TaskSpec  # noqa: E402
+
+DPI = 150
+RC_PARAMS = {
+    "font.family": "Arial",
+    "font.weight": "normal",
+    "mathtext.fontset": "stixsans",
+    "font.size": 14,
+    "lines.linewidth": 1,
+    "axes.linewidth": 1,
+    "axes.spines.top": True,
+    "axes.spines.right": True,
+    "axes.titleweight": "normal",
+    "axes.titlesize": 14,
+    "axes.labelweight": "normal",
+    "xtick.major.size": 5,
+    "xtick.major.width": 1,
+    "ytick.major.size": 5,
+    "ytick.major.width": 1,
+    "figure.dpi": 80,
+    "savefig.dpi": 300,
+    "legend.framealpha": 1,
+    "legend.edgecolor": "black",
+    "legend.fancybox": False,
+    "legend.fontsize": 12,
+}
+X_LABEL = "Quantity being measured on x axis"
+Y_LABEL = "Quantity being measured on y axis"
+
+
+def _xy(spec: TaskSpec) -> dict:
+    """seaborn x/y/orient kwargs for categorical column x1 and value column y."""
+    if spec.orientation == "horizontal":
+        return dict(x="y", y="x1", orient="h")
+    return dict(x="x1", y="y", orient="v")
+
+
+def _hue(spec: TaskSpec) -> dict:
+    return dict(hue="x2") if spec.design == "complex" else {}
+
+
+def _swarm(spec: TaskSpec, raw: pd.DataFrame, ax, size: float = 4) -> None:
+    sns.swarmplot(
+        data=raw, **_xy(spec), **_hue(spec),
+        dodge=spec.design == "complex",
+        size=size, color="k", edgecolor="w", linewidth=0.5, legend=False, ax=ax,
+    )
+
+
+def _simple(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
+    x, y = raw["Group"].tolist(), raw["value"].to_numpy()
+    horizontal = spec.orientation == "horizontal"
+    if spec.plot_kind == "bar":
+        (ax.barh if horizontal else ax.bar)(x, y)
+    elif spec.plot_kind == "line":
+        ax.plot(*((y, x) if horizontal else (x, y)), marker="o")
+    elif spec.plot_kind == "pie":
+        ax.pie(y, labels=x)
+    else:
+        raise ValueError(f"simple design not supported for {spec.plot_kind}")
+    if horizontal:
+        ax.invert_yaxis()  # group A on top, as seaborn draws categorical y axes
+
+
+def _line(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
+    """Reconstructed lineplot: lines through group means with SD error bars.
+
+    Drawn manually so hue lines use the same dodge offsets as seaborn's swarmplot(dodge=True)
+    (width 0.8 split across hue levels) and the overlaid points line up with their line.
+    """
+    import numpy as np
+
+    hues = spec.x2_labels() if spec.design == "complex" else [None]
+    width = 0.8
+    offsets = (np.arange(len(hues)) + 0.5) * width / len(hues) - width / 2 if len(hues) > 1 else [0.0]
+    pos = np.arange(spec.n_x1)
+    for h, off in zip(hues, offsets):
+        sub = raw if h is None else raw[raw["x2"] == h]
+        g = sub.groupby("x1")["y"]
+        m, s = g.mean().reindex(spec.x1_labels()), g.std().reindex(spec.x1_labels())
+        kw = dict(fmt="-o", capsize=4, elinewidth=1.1, markersize=5, label=h, zorder=5)
+        if spec.orientation == "horizontal":
+            ax.errorbar(m, pos + off, xerr=s, **kw)
+        else:
+            ax.errorbar(pos + off, m, yerr=s, **kw)
+    if spec.orientation == "horizontal":
+        ax.set_yticks(pos, spec.x1_labels())
+        ax.set_ylim(spec.n_x1 - 0.5, -0.5)
+    else:
+        ax.set_xticks(pos, spec.x1_labels())
+        ax.set_xlim(-0.5, spec.n_x1 - 0.5)
+    if spec.design == "complex":
+        ax.legend()
+
+
+def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
+    xy, hue = _xy(spec), _hue(spec)
+    complex_ = spec.design == "complex"
+    kind = spec.plot_kind
+    if kind == "bar":
+        sns.barplot(
+            data=raw, **xy, **hue, errorbar="sd", capsize=0.25, linewidth=0.5,
+            err_kws={"lw": 1.1}, ax=ax,
+        )
+    elif kind == "mean":
+        sns.pointplot(
+            data=raw, **xy, **hue, errorbar="sd", capsize=0.1, linewidth=1.5, linestyle="",
+            marker="|" if spec.orientation == "horizontal" else "_", markersize=20, zorder=10,
+            dodge=0.5 if complex_ else False, err_kws={"lw": 1.1}, ax=ax,
+        )
+    elif kind == "point":
+        sns.pointplot(
+            data=raw, **xy, **hue, errorbar="sd", capsize=0.1, linewidth=0, linestyle="-",
+            markersize=4, zorder=10, dodge=0, err_kws={"lw": 1.1}, ax=ax,
+        )
+    elif kind == "line":
+        _line(spec, raw, ax)
+    elif kind == "box":
+        sns.boxplot(data=raw, **xy, **hue, showfliers=False, zorder=0, ax=ax)
+    elif kind == "violin":
+        sns.violinplot(data=raw, **xy, **hue, inner="quart", alpha=0.75, zorder=0, ax=ax)
+    else:
+        raise ValueError(kind)
+    if spec.points:
+        _swarm(spec, raw, ax, size=2 if kind == "violin" else 4)
+
+
+def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str) -> None:
+    with plt.rc_context(RC_PARAMS), warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # swarmplot overlap warnings
+        complex_ = spec.design == "complex"
+        fig, ax = plt.subplots(figsize=(6, 5) if complex_ else (5, 5))
+        if spec.design == "simple":
+            _simple(spec, raw, ax)
+        else:
+            _replicate(spec, raw, ax)
+        if spec.plot_kind != "pie":
+            lim = (spec.axis_min, spec.axis_max)
+            if spec.orientation == "horizontal":
+                ax.set_xscale(spec.yscale)
+                ax.set_xlim(*lim)
+            else:
+                ax.set_yscale(spec.yscale)
+                ax.set_ylim(*lim)
+            ax.set_xlabel(X_LABEL)
+            ax.set_ylabel(Y_LABEL)
+        ax.set_box_aspect(1)
+        if complex_:
+            sns.move_legend(ax, loc="upper left", bbox_to_anchor=(1.02, 1.02), title="Hue")
+        plt.tight_layout()
+        # strip version metadata so PNG bytes are reproducible
+        fig.savefig(path, dpi=DPI, metadata={"Software": None})
+        plt.close(fig)

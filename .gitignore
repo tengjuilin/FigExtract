@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Python cache
+.ipynb_checkpoints
+.idea
+.jupyter
+__pycache__
+
+# temporary excel file
+~$*
+assets/img
+
+.env
+.env.*
+!.env.example
+
+archive/
+
+# generated benchmark data, eval logs, exported results
+data/
+logs/
+results/
+.venv/
+*.egg-info/

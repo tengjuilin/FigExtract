@@ -1,0 +1,11 @@
+# Dev models (pipeline testing/tuning under the $20 budget).
+# reasoning_effort: lowest setting per model (Inspect values: none|minimal|low|medium|high|xhigh|max)
+budget_cap_usd: 20.0
+per_sample_cost_limit_usd: 0.10
+models:
+  - id: openrouter/google/gemini-3.8-flash
+    reasoning_effort: minimal
+  - id: openrouter/openai/gpt-6.1-sol
+    reasoning_effort: minimal  # "none" rejected by OpenRouter: reasoning is mandatory
+  - id: openrouter/anthropic/claude-sonnet-5.5
+    reasoning_effort: minimal  # "none" rejected by OpenRouter: reasoning is mandatory
