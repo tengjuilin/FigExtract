@@ -6,7 +6,14 @@ Writes:
   results/values_long.parquet  one row per (model setting, task, image, epoch, group, stat)
   results/merge_res_df.parquet wide per (…, group) with archive column names (<Stat> Annotated, …)
   results/final_res_df.parquet merge_res_df averaged over epochs (archive `final_res_df`)
-  results/samples.parquet      one row per (…, image, epoch): parsed, coverage, tokens, cost, raw answer
+  results/samples.parquet      one row per (…, image, epoch): parsed, coverage, tokens, cost, timing, raw answer
+
+Timing (seconds, per sample):
+  latency_s       sum of model-call working time = API round-trip incl. generation (primary time metric)
+  working_time_s  sample working time (excludes waiting for a connection slot / rate-limit backoff)
+  total_time_s    wall clock incl. queueing under concurrency (depends on max_connections; not comparable)
+  output_tps      output tokens / latency_s
+Cache hits (cache_hit=True) have no real latency and should be excluded from timing analysis.
 """
 
 from __future__ import annotations
@@ -16,10 +23,25 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from inspect_ai.event import ModelEvent
 from inspect_ai.log import list_eval_logs, read_eval_log
 
 ROOT = Path(__file__).resolve().parents[2]
 GROUP_COLS = ["Group X", "Group Hue"]
+
+
+def _timing(sample, output_tokens) -> dict:
+    calls = [e for e in sample.events or [] if isinstance(e, ModelEvent)]
+    latency = sum(e.working_time or 0.0 for e in calls) if calls else None
+    return {
+        "latency_s": latency,
+        "working_time_s": sample.working_time,
+        "total_time_s": sample.total_time,
+        "n_model_calls": len(calls),
+        "retries": sum(e.retries or 0 for e in calls),
+        "cache_hit": any(e.cache == "read" for e in calls),
+        "output_tps": (output_tokens / latency) if latency and output_tokens else None,
+    }
 
 
 def _log_rows(path) -> tuple[list[dict], list[dict]]:
@@ -38,6 +60,7 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
         "Model Settings": f"{model} ({effort})",
         "Prompt": prompt,
         "Log": Path(str(path)).name,
+        "max_connections": cfg.max_connections if cfg else None,
     }
     values, samples = [], []
     for s in log.samples or []:
@@ -54,6 +77,7 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
                 "output_tokens": usage.output_tokens if usage else None,
                 "reasoning_tokens": usage.reasoning_tokens if usage else None,
                 "cost": usage.total_cost if usage else None,
+                **_timing(s, usage.output_tokens if usage else None),
                 "answer": s.output.completion if s.output else None,
                 "explanation": sc.explanation if sc else None,
             }
@@ -84,7 +108,7 @@ def add_derived(long: pd.DataFrame) -> pd.DataFrame:
 def to_wide(long: pd.DataFrame) -> pd.DataFrame:
     """One row per group; columns '<Stat> <metric>' as in archive merge_res_df."""
     idx = ["Experiment", "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", "Iteration ID", *GROUP_COLS]
-    metrics = [c for c in long.columns if c not in idx + ["Stat", "Log"]]
+    metrics = [c for c in long.columns if c not in idx + ["Stat", "Log", "max_connections"]]
     w = long.assign(**{"Group Hue": long["Group Hue"].fillna("")}).set_index(idx + ["Stat"])[metrics]
     w = w[~w.index.duplicated()].unstack("Stat")
     w.columns = [f"{stat} {m}" for m, stat in w.columns]

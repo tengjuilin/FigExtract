@@ -59,6 +59,11 @@ uv run inspect view --log-dir logs                             # browse transcri
 - **Sample size**: default N=30 figures × E=2 epochs (= archive's 60 calls/model/task). Repeat calls are
   highly correlated, so figures buy more precision than epochs; E≥2 keeps run-to-run variability measurable.
   `power.py` re-derives this from pilot data (see findings).
+- **Time to result**: exported per sample in `samples.parquet` — `latency_s` (sum of model-call
+  working time = API round-trip; primary time metric), `working_time_s`, `total_time_s` (wall clock incl.
+  queueing under `max_connections`; NOT comparable across runs), `output_tps`, `retries`, `cache_hit`
+  (exclude hits). Latency depends on OpenRouter provider routing/load and time of day — for a fair timing
+  comparison run models interleaved in the same session with a fixed `--max-connections`.
 - **Reasoning**: OpenRouter rejects `reasoning_effort=none` for gpt-6.1-sol and claude-sonnet-5.5
   ("Reasoning is mandatory"); `minimal` is the lowest setting for all three dev models.
 - **GPT image tokens**: gpt-6.1-sol reports ~550 input tokens/call vs ~1050–1250 for others (detail=auto
@@ -92,6 +97,10 @@ calls/model): ≈ $6.4 (flash), $6.7 (sonnet), $8.2 (gpt) — run on a separate 
 - P3: reasoning_effort=medium gives no accuracy gain over minimal (Δ within ±0.25 ln) at 1–3× cost;
   Sonnet reports 0 reasoning tokens even at medium via OpenRouter; flash used ~3.2k reasoning tokens
   and one answer truncated at max_tokens=4096 → runner now uses 16384 for efforts above minimal.
+
+- Timing (P2, minimal reasoning, max_connections=10): median latency/figure sonnet-5.5 3.3 s (p90 5.4),
+  flash 3.9 s (p90 16.6 — long tail), gpt-6.1-sol 9.1 s (p90 14.6). Wall time is 2–4× latency (queueing).
+  Accuracy–time: gpt most accurate but slowest; sonnet fastest with mid accuracy.
 
 ## Open items
 - Define `y_barplot_horizontal_error_point_complex_rot` (archive meta-analysis lists it; no code).

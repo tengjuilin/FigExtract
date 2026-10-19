@@ -148,3 +148,19 @@ def test_parse_skips_comma_prose_before_csv():
     )
     r = parse_completion(text, get_spec("79_pie"))
     assert r.ok and r.df["Value"].tolist() == [19.5, 80.5]
+
+
+def test_export_includes_timing(tmp_path):
+    from figextract.export import export
+
+    task = "01_barplot_vertical"
+    generate_task(get_spec(task), 2)
+    model = get_model("mockllm/model", custom_outputs=_echo_truth([task]))
+    inspect_eval(figextract(task=task, n_figures=2, epochs=1), model=model,
+                 log_dir=str(tmp_path / "logs"), display="none")
+    tables = export([str(tmp_path / "logs")], tmp_path / "out")
+    s = tables["samples"]
+    for c in ("latency_s", "working_time_s", "total_time_s", "n_model_calls", "cache_hit", "output_tps"):
+        assert c in s.columns
+    assert (s["n_model_calls"] == 1).all() and s["latency_s"].notna().all()
+    assert "max_connections" not in tables["merge_res_df"].columns
