@@ -25,6 +25,20 @@ PHASES = {
 }
 
 
+def _register_progress_hook(total: int, every: int) -> None:
+    """Print a line each time `every` more of `total` tasks have completed (Inspect TaskEnd hook)."""
+    from inspect_ai.hooks import Hooks, TaskEnd, hooks
+
+    @hooks(name="figextract_progress", description=f"report every {every} completed tasks")
+    class Progress(Hooks):
+        done = 0
+
+        async def on_task_end(self, data: TaskEnd) -> None:
+            Progress.done += 1
+            if Progress.done % every == 0 or Progress.done == total:
+                print(f"[progress] {Progress.done}/{total} tasks complete", flush=True)
+
+
 def build_tasks(models, plan, tasks, first_figure=0, max_connections=10, cost_limit=None) -> list:
     """All (model, task, prompt) combinations for one concurrent eval call.
 
@@ -73,6 +87,8 @@ def main() -> None:
     ap.add_argument("--reasoning", help="override reasoning_effort for all models")
     ap.add_argument("--max-connections", type=int, default=10, help="concurrent API calls per model")
     ap.add_argument("--max-tasks", type=int, help="concurrent tasks across all models (default: all)")
+    ap.add_argument("--log-dir", help="log directory under logs/ (default: the phase name, or adhoc)")
+    ap.add_argument("--report-every", type=int, default=1, help="print progress every N completed tasks")
     ap.add_argument("--yes", action="store_true", help="actually run (otherwise estimate only)")
     args = ap.parse_args()
 
@@ -122,9 +138,11 @@ def main() -> None:
 
     task_objs = build_tasks(models, plan, tasks, args.first_figure, args.max_connections,
                             cfg["per_sample_cost_limit_usd"] if capped else None)
+    if args.report_every:
+        _register_progress_hook(len(task_objs), args.report_every)
     inspect_eval(
         task_objs,
-        log_dir=str(budget.LOG_DIR / (args.phase or "adhoc")),
+        log_dir=str(budget.LOG_DIR / (args.log_dir or args.phase or "adhoc")),
         max_tasks=args.max_tasks or len(task_objs),
         fail_on_error=0.2,
         tags=[args.phase or "adhoc"],
