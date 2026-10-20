@@ -17,17 +17,22 @@ from figextract.generate import generate_task, task_dir
 from figextract.prompts import build_prompt
 from figextract.scoring import figextract_scorer, nanmean_reducer
 from figextract.specs import get_spec
+from figextract.style import get_style
 
-DEFAULT_N_FIGURES = 30
-DEFAULT_EPOCHS = 2
+DEFAULT_N_FIGURES = 25
+DEFAULT_EPOCHS = 1
+DEFAULT_MAX_TOKENS = 2**16  # reasoning models can spend thousands of tokens before the CSV; billing is per token used
 
 
-def build_dataset(task_name: str, n_figures: int, prompt: str, first_figure: int = 0) -> MemoryDataset:
+def build_dataset(
+    task_name: str, n_figures: int, prompt: str, first_figure: int = 0, style: str = "baseline",
+    image_detail: str = "high",
+) -> MemoryDataset:
     spec = get_spec(task_name)
-    d = task_dir(task_name)
+    d = task_dir(task_name, style)
     last = first_figure + n_figures - 1
     if not (d / "figures" / f"{last}.png").exists() or not (d / "truth" / f"{last}.csv").exists():
-        generate_task(spec, last + 1)
+        generate_task(spec, last + 1, style)
     text = build_prompt(spec, prompt)
     samples = []
     for i in range(first_figure, first_figure + n_figures):
@@ -39,7 +44,7 @@ def build_dataset(task_name: str, n_figures: int, prompt: str, first_figure: int
                     ChatMessageUser(
                         content=[
                             ContentText(text=text),
-                            ContentImage(image=str((d / "figures" / f"{i}.png").resolve())),
+                            ContentImage(image=str((d / "figures" / f"{i}.png").resolve()), detail=image_detail),
                         ]
                     )
                 ],
@@ -57,17 +62,19 @@ def figextract(
     epochs: int = DEFAULT_EPOCHS,
     prompt: str = "v1_unified",
     first_figure: int = 0,
-    max_tokens: int = 4096,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    style: str = "baseline",
+    image_detail: str = "high",
     cost_limit: float | None = None,
 ) -> Task:
     spec = get_spec(task)
     return Task(
-        dataset=build_dataset(task, n_figures, prompt, first_figure),
+        dataset=build_dataset(task, n_figures, prompt, first_figure, get_style(style).name, image_detail),
         solver=generate(),
         scorer=figextract_scorer(task),
         epochs=Epochs(epochs, nanmean_reducer()),
         config=GenerateConfig(max_tokens=max_tokens, cache_prompt=False),
         cost_limit=cost_limit,
         name=f"figextract_{task}",
-        metadata={"task": task, "prompt": prompt, "spec": spec.__dict__},
+        metadata={"task": task, "prompt": prompt, "style": style, "image_detail": image_detail, "spec": spec.__dict__},
     )

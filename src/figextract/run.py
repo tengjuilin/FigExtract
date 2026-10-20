@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 
 from . import budget
 from .specs import TASKS
+from .style import STYLES
 
 P1_TASKS = [
     "barplot_vertical", "barplot_horizontal_error_point_complex", "lineplot_vertical_error",
@@ -36,6 +37,7 @@ PHASES = {
     "p2": dict(tasks=P2_TASKS, n_figures=30, epochs=3, prompts=["v1_unified"]),
     "p3": dict(tasks=P2_TASKS[:2], n_figures=10, epochs=1, prompts=["v1_unified"], reasoning="medium"),
     "p4": dict(tasks=sorted(TASKS), n_figures=1, epochs=1, prompts=["v1_unified"]),
+    "full": dict(tasks=sorted(TASKS), n_figures=25, epochs=1, prompts=["v1_unified"]),  # real benchmark
 }
 
 
@@ -49,7 +51,7 @@ def build_tasks(models, plan, tasks, first_figure=0, max_connections=10, cost_li
     from inspect_ai import task_with
     from inspect_ai.model import GenerateConfig, get_model
 
-    from .tasks import figextract
+    from .tasks import DEFAULT_MAX_TOKENS, figextract
 
     out = []
     for m in models:
@@ -60,9 +62,10 @@ def build_tasks(models, plan, tasks, first_figure=0, max_connections=10, cost_li
                 figextract(
                     task=t, n_figures=plan["n_figures"], epochs=plan["epochs"], prompt=p,
                     first_figure=first_figure, cost_limit=cost_limit,
-                    # gemini-flash can spend ~4k reasoning tokens even at "minimal" (P3, P4) and a 4096
-                    # cap truncates the CSV; billing is per token used, cost_limit still caps a sample
-                    max_tokens=16384,
+                    # gemini-flash can spend ~4k+ reasoning tokens even at "minimal" (P3, P4); a low cap
+                    # truncates the CSV. Billing is per token used and cost_limit still caps a sample
+                    max_tokens=DEFAULT_MAX_TOKENS,
+                    style=plan.get("style", "baseline"), image_detail=plan.get("image_detail", "high"),
                 ),
                 model=model,
             )
@@ -81,6 +84,8 @@ def main() -> None:
     ap.add_argument("--first-figure", type=int, default=0)
     ap.add_argument("--epochs", type=int)
     ap.add_argument("--prompts", nargs="*")
+    ap.add_argument("--style", choices=sorted(STYLES), help="figure-appearance ablation (data/_styles/<style>)")
+    ap.add_argument("--image-detail", choices=["auto", "low", "high"], help="image detail sent to the model (default high)")
     ap.add_argument("--reasoning", help="override reasoning_effort for all models")
     ap.add_argument("--max-connections", type=int, default=10, help="concurrent API calls per model")
     ap.add_argument("--max-tasks", type=int, help="concurrent tasks across all models (default: all)")
@@ -93,10 +98,14 @@ def main() -> None:
             plan[k] = getattr(args, k)
     if args.reasoning:
         plan["reasoning"] = args.reasoning
+    if args.style:
+        plan["style"] = args.style
+    if args.image_detail:
+        plan["image_detail"] = args.image_detail
     if not plan.get("tasks"):
         ap.error("give --phase or --tasks")
-    plan.setdefault("n_figures", 30)
-    plan.setdefault("epochs", 2)
+    plan.setdefault("n_figures", 25)
+    plan.setdefault("epochs", 1)
     plan.setdefault("prompts", ["v1_unified"])
     tasks = sorted(TASKS) if plan["tasks"] == ["all"] else plan["tasks"]
 

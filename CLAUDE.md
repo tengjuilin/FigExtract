@@ -68,7 +68,12 @@ uv run inspect view --log-dir logs                             # browse transcri
   difference (Δ mean ln screen err ≤ 0.05), so v1 is kept for its consistent schema.
 - **Parser** anchors on the last line that looks like the expected header (models — esp. Sonnet with
   v1 — sometimes reason in comma-laden prose before the CSV). Endpoint columns used only if explicitly named.
-- **Sample size**: default N=30 figures × E=2 epochs (= archive's 60 calls/model/task). Repeat calls are
+- **Benchmark design (current)**: N=25 figures × E=1 epoch per task, reasoning `minimal` (3,225 calls/model).
+  Supersedes the earlier N=30×E=2 choice from the P2 power analysis below (kept as history). E=1 means run-to-run
+  variability is NOT measurable in the main benchmark; it is quantified by the top-model sensitivity study
+  (3 epochs). Sensitivity analyses (prompt, reasoning curve, epochs, figure appearance, resolution) run on top
+  models only and are planned, not implemented.
+- (superseded) Sample size: default N=30 figures × E=2 epochs (= archive's 60 calls/model/task). Repeat calls are
   highly correlated, so figures buy more precision than epochs; E≥2 keeps run-to-run variability measurable.
   `power.py` re-derives this from pilot data (see findings).
 - **Time to result**: exported per sample in `samples.parquet` — `latency_s` (sum of model-call
@@ -86,6 +91,16 @@ uv run inspect view --log-dir logs                             # browse transcri
   ("Reasoning is mandatory"); `minimal` is the lowest setting for all three dev models.
 - **GPT image tokens**: gpt-6.1-sol reports ~550 input tokens/call vs ~1050–1250 for others (detail=auto
   likely downsamples) — candidate ablation `detail="high"`.
+
+- **Max tokens = 2^16 (65536)** (`DEFAULT_MAX_TOKENS` in tasks.py): reasoning models can burn thousands of tokens
+  before the CSV; billing is per token used and `cost_limit` still caps each sample.
+- **Image detail = high** (`image_detail` task arg / `--image-detail`, default `high` for all models): GPT's `auto`
+  billed ~half the image tokens of other models. Logged as `Image Detail` in the export (old logs: `auto`).
+- **Figure-style ablations** (`style.py`, `FigureStyle`): dpi, fig_scale/figsize, marker_scale/marker, palette,
+  sort_groups (asc/desc), n_groups, n_hue. `baseline` = benchmark figures (byte-identical to before). Presets in
+  `STYLES` (dpi_*, size_*, marker_*, palette_*, sorted_*, groups_*, hue_2); styled data in `data/_styles/<style>/<task>/`
+  (same seeds → paired with baseline). Use `generate --style X`, `run --style X --image-detail ...`; export has
+  `Style`/`Image Detail` columns. Sorting relabels groups so means are monotone along A, B, C...
 
 ## Dev budget ledger (update after each phase)
 | Phase | What | Est. | Actual cumulative |
@@ -120,7 +135,7 @@ factor main effects pool many tasks, so per-task N can be lower than for the 28-
 
 - P4 (factorial smoke, 129 tasks, results/p4/): 100 % parse for all 3 models; only gaps were 4 gemini-flash
   log box/violin answers truncated at max_tokens=4096 — flash spent ~3.9k reasoning tokens at "minimal"
-  (retry with 16384 used up to 8.3k, full coverage; logs/p4_flash_retry) → runner now always uses 16384.
+  (retry with 16384 used up to 8.3k, full coverage; logs/p4_flash_retry) → runner then used 16384 (now 2^16, see above).
   Mean ln |screen error| (location stats): log axes are harder for every model (Δ ≈ +0.1 gpt, +0.6 sonnet,
   +0.6 flash ln; median |Median| err on log box/violin 0.17 % vs 0.08 % linear); raw points hurt (Δ ≈ +0.4–0.5);
   violin/box hardest kinds, mean/point easiest; orientation, error bars and design have small effects.

@@ -64,6 +64,8 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
         "Reasoning": effort,
         "Model Settings": f"{model} ({effort})",
         "Prompt": prompt,
+        "Style": targs.get("style", "baseline"),
+        "Image Detail": targs.get("image_detail", "auto"),  # logs predating the setting used the default
         "Log": Path(str(path)).name,
         "max_connections": cfg.max_connections if cfg else None,
     }
@@ -88,6 +90,8 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
             }
         )
         for v in (sc.metadata or {}).get("values", []) if sc else []:
+            if not isinstance(v, dict):  # malformed scorer metadata (e.g. a bare key string)
+                continue
             row = {**meta, **v}
             if "Group" in row:  # simple designs: single grouping column
                 row["Group X"] = row.pop("Group")
@@ -127,7 +131,7 @@ def factors(spec) -> dict:
 
 def to_wide(long: pd.DataFrame) -> pd.DataFrame:
     """One row per group; columns '<Stat> <metric>' as in archive merge_res_df."""
-    idx = ["Experiment", *FACTOR_COLS, "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", "Iteration ID", *GROUP_COLS]
+    idx = ["Experiment", *FACTOR_COLS, "Model", "Reasoning", "Model Settings", "Prompt", "Style", "Image Detail", "Image ID", "Iteration ID", *GROUP_COLS]
     metrics = [c for c in long.columns if c not in idx + ["Stat", "Log", "max_connections"]]
     w = long.assign(**{"Group Hue": long["Group Hue"].fillna("")}).set_index(idx + ["Stat"])[metrics]
     w = w[~w.index.duplicated()].unstack("Stat")
@@ -135,7 +139,28 @@ def to_wide(long: pd.DataFrame) -> pd.DataFrame:
     return w.dropna(axis=1, how="all").reset_index()
 
 
-def export(log_paths: list[str], out: Path, include_mock: bool = False) -> dict[str, pd.DataFrame]:
+def dedupe_samples(samples: pd.DataFrame, values: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """One sample per (task, model, prompt, figure, epoch) when several logs cover it.
+
+    Interrupted runs leave an original log plus a ``-recovered`` one. Keep the sample that parsed with
+    the best coverage, preferring the recovered log on ties; drop the values of the discarded samples.
+    """
+    key = ["Experiment", "Model", "Reasoning", "Prompt", "Style", "Image Detail", "Image ID", "Iteration ID"]
+    ranked = samples.assign(
+        _ok=(samples["parsed"] == 1) & samples["error"].isna(),
+        _rec=samples["Log"].str.contains("recovered"),
+    ).sort_values(["_ok", "coverage", "_rec"], ascending=False)
+    best = ranked.drop_duplicates(key)
+    n_dropped = len(samples) - len(best)
+    if n_dropped:
+        print(f"deduplicated {n_dropped} samples covered by several logs")
+    values = values.merge(best[[*key, "Log"]], on=[*key, "Log"])
+    return best.drop(columns=["_ok", "_rec"]).sort_index(), values
+
+
+def export(
+    log_paths: list[str], out: Path, include_mock: bool = False, models: list[str] | None = None
+) -> dict[str, pd.DataFrame]:
     infos = []
     for p in log_paths:
         infos += list_eval_logs(p, recursive=True)
@@ -144,13 +169,16 @@ def export(log_paths: list[str], out: Path, include_mock: bool = False) -> dict[
         if "/mock" in info.name and not include_mock:
             continue
         v, s = _log_rows(info)
+        if models:
+            v = [r for r in v if any(m in r["Model"] for m in models)]
+            s = [r for r in s if any(m in r["Model"] for m in models)]
         values += v
         samples += s
     out.mkdir(parents=True, exist_ok=True)
-    long = add_derived(pd.DataFrame(values))
-    samples_df = pd.DataFrame(samples)
+    samples_df, values_df = dedupe_samples(pd.DataFrame(samples), pd.DataFrame(values))
+    long = add_derived(values_df)
     merge = to_wide(long)
-    keys = ["Experiment", *FACTOR_COLS, "Model", "Reasoning", "Model Settings", "Prompt", "Image ID", *GROUP_COLS]
+    keys = ["Experiment", *FACTOR_COLS, "Model", "Reasoning", "Model Settings", "Prompt", "Style", "Image Detail", "Image ID", *GROUP_COLS]
     final = merge.drop(columns="Iteration ID").groupby(keys, dropna=False).mean(numeric_only=True).reset_index()
     tables = {"values_long": long, "merge_res_df": merge, "final_res_df": final, "samples": samples_df}
     for name, df in tables.items():
@@ -164,8 +192,9 @@ def main() -> None:
     ap.add_argument("logs", nargs="*", default=[str(ROOT / "logs")])
     ap.add_argument("--out", default=str(ROOT / "results"))
     ap.add_argument("--include-mock", action="store_true")
+    ap.add_argument("--model", action="append", help="keep only models whose name contains this (repeatable)")
     args = ap.parse_args()
-    export(args.logs, Path(args.out), args.include_mock)
+    export(args.logs, Path(args.out), args.include_mock, args.model)
 
 
 if __name__ == "__main__":

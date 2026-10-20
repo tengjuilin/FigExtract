@@ -14,6 +14,7 @@ import pandas as pd
 from scipy.stats import loguniform
 
 from .specs import TaskSpec
+from .style import BASELINE, FigureStyle
 
 
 def simple_data(spec: TaskSpec, img_idx: int) -> pd.DataFrame:
@@ -48,10 +49,25 @@ def replicate_data(spec: TaskSpec, img_idx: int) -> pd.DataFrame:
     return pd.DataFrame({"x1": x1, "x2": x2, "y": y})
 
 
-def make_data(spec: TaskSpec, img_idx: int) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return (raw, truth). truth has columns spec.columns, one row per group."""
+def _sort_groups(spec: TaskSpec, raw: pd.DataFrame, order: str) -> pd.DataFrame:
+    """Relabel replicate groups so group means increase (asc) or decrease (desc) along the categorical axis."""
+    means = raw.groupby("x1")["y"].mean()
+    ranked = means.sort_values(ascending=order == "asc").index
+    new = dict(zip(ranked, spec.x1_labels()))
+    return raw.assign(x1=raw["x1"].map(new)).sort_values("x1", kind="stable", ignore_index=True)
+
+
+def make_data(
+    spec: TaskSpec, img_idx: int, style: FigureStyle = BASELINE
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return (raw, truth). truth has columns spec.columns, one row per group.
+
+    `spec` must already carry the style's group counts (`style.apply`); `style.sort_groups` reorders groups.
+    """
     if spec.design == "simple":
         raw = simple_data(spec, img_idx)
+        if style.sort_groups != "none":
+            raw["value"] = np.sort(raw["value"].to_numpy())[:: 1 if style.sort_groups == "asc" else -1]
         truth = raw.copy()
         if spec.plot_kind == "pie":
             truth["Value"] = truth["value"] / truth["value"].sum() * 100
@@ -60,6 +76,8 @@ def make_data(spec: TaskSpec, img_idx: int) -> tuple[pd.DataFrame, pd.DataFrame]
         return raw, truth[spec.columns].reset_index(drop=True)
 
     raw = replicate_data(spec, img_idx)
+    if style.sort_groups != "none":
+        raw = _sort_groups(spec, raw, style.sort_groups)
     keys = ["x1", "x2"] if spec.design == "complex" else ["x1"]
     g = raw.groupby(keys)["y"]
     # pandas: std ddof=1 (= seaborn errorbar='sd'), quantile linear (= matplotlib boxplot / seaborn quart)

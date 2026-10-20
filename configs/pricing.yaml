@@ -8,6 +8,16 @@ openrouter/google/gemini-3.8-flash:
   input_cache_read: 0.0825
   input_cache_write: 0.0416666666666667
   output: 4.125
+openrouter/minimax/minimax-m3.1-flash:free:
+  input: 0.0
+  input_cache_read: 0.0
+  input_cache_write: 0.0
+  output: 0.0
+openrouter/openai/gpt-6-luna:
+  input: 0.09999999999999999
+  input_cache_read: 0.01
+  input_cache_write: 0.125
+  output: 0.5
 openrouter/openai/gpt-6.1-sol:
   input: 2.0
   input_cache_read: 0.09999999999999999

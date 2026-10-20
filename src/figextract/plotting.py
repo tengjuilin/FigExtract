@@ -13,8 +13,8 @@ import pandas as pd  # noqa: E402
 import seaborn as sns  # noqa: E402
 
 from .specs import TaskSpec  # noqa: E402
+from .style import BASELINE, FigureStyle  # noqa: E402
 
-DPI = 150
 RC_PARAMS = {
     "font.family": "Arial",
     "font.weight": "normal",
@@ -53,32 +53,50 @@ def _hue(spec: TaskSpec) -> dict:
     return dict(hue="x2") if spec.design == "complex" else {}
 
 
-def _swarm(spec: TaskSpec, raw: pd.DataFrame, ax, size: float = 4) -> None:
+def _colors(spec: TaskSpec, style: FigureStyle) -> list:
+    """Palette colors, one per hue level (or per group for single-hue designs); [] = library defaults."""
+    if not style.palette:
+        return []
+    return sns.color_palette(style.palette, spec.n_x2 if spec.design == "complex" else spec.n_x1)
+
+
+def _color_kw(spec: TaskSpec, style: FigureStyle) -> dict:
+    """seaborn color kwargs: palette for hue designs, first palette color otherwise."""
+    if not style.palette:
+        return {}
+    return dict(palette=style.palette) if spec.design == "complex" else dict(color=_colors(spec, style)[0])
+
+
+def _swarm(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASELINE) -> None:
+    size = (2 if spec.plot_kind == "violin" else 4) * style.marker_scale
     sns.swarmplot(
         data=raw, **_xy(spec), **_hue(spec),
         dodge=spec.design == "complex",
-        size=size, color="k", edgecolor="w", linewidth=0.5, legend=False, ax=ax,
+        size=size, marker=style.marker, color="k", edgecolor="w", linewidth=0.5, legend=False, ax=ax,
     )
 
 
-def _simple(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
+def _simple(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASELINE) -> None:
     x, y = raw["Group"].tolist(), raw["value"].to_numpy()
     horizontal = spec.orientation == "horizontal"
+    colors = _colors(spec, style)
+    ckw = dict(color=colors[0]) if colors else {}
     if spec.plot_kind == "bar":
-        (ax.barh if horizontal else ax.bar)(x, y)
+        (ax.barh if horizontal else ax.bar)(x, y, **ckw)
     elif spec.plot_kind == "line":
-        ax.plot(*((y, x) if horizontal else (x, y)), marker="o")
-    elif spec.plot_kind == "point":
-        ax.plot(*((y, x) if horizontal else (x, y)), marker="o", markersize=4, linestyle="none")  # = point replicate
+        ax.plot(*((y, x) if horizontal else (x, y)), marker=style.marker, markersize=6 * style.marker_scale, **ckw)
+    elif spec.plot_kind == "point":  # = point replicate
+        ax.plot(*((y, x) if horizontal else (x, y)), marker=style.marker, markersize=4 * style.marker_scale,
+                linestyle="none", **ckw)
     elif spec.plot_kind == "pie":
-        ax.pie(y, labels=x)
+        ax.pie(y, labels=x, **(dict(colors=colors) if colors else {}))
     else:
         raise ValueError(f"simple design not supported for {spec.plot_kind}")
     if horizontal:
         ax.invert_yaxis()  # group A on top, as seaborn draws categorical y axes
 
 
-def _line(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
+def _line(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASELINE) -> None:
     """Reconstructed lineplot: lines through group means with SD error bars.
 
     Drawn manually so hue lines use the same dodge offsets as seaborn's swarmplot(dodge=True)
@@ -90,12 +108,15 @@ def _line(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
     width = 0.8
     offsets = (np.arange(len(hues)) + 0.5) * width / len(hues) - width / 2 if len(hues) > 1 else [0.0]
     pos = np.arange(spec.n_x1)
-    for h, off in zip(hues, offsets):
+    colors = _colors(spec, style)
+    for k, (h, off) in enumerate(zip(hues, offsets)):
         sub = raw if h is None else raw[raw["x2"] == h]
         g = sub.groupby("x1")["y"]
         m, s = g.mean().reindex(spec.x1_labels()), g.std().reindex(spec.x1_labels())
         s = s if spec.error else None
-        kw = dict(fmt="-o", capsize=4, elinewidth=1.1, markersize=5, label=h, zorder=5)
+        kw = dict(fmt=f"-{style.marker}", capsize=4, elinewidth=1.1, markersize=5 * style.marker_scale, label=h, zorder=5)
+        if colors:
+            kw["color"] = colors[k]
         if spec.orientation == "horizontal":
             ax.errorbar(m, pos + off, xerr=s, **kw)
         else:
@@ -110,8 +131,8 @@ def _line(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
         ax.legend()
 
 
-def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
-    xy, hue = _xy(spec), _hue(spec)
+def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASELINE) -> None:
+    xy, hue = _xy(spec), {**_hue(spec), **_color_kw(spec, style)}
     complex_ = spec.design == "complex"
     kind = spec.plot_kind
     errorbar = "sd" if spec.error else None
@@ -123,16 +144,16 @@ def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
     elif kind == "mean":
         sns.pointplot(
             data=raw, **xy, **hue, errorbar="sd", capsize=0.1, linewidth=1.5, linestyle="",
-            marker="|" if spec.orientation == "horizontal" else "_", markersize=20, zorder=10,
+            marker="|" if spec.orientation == "horizontal" else "_", markersize=20 * style.marker_scale, zorder=10,
             dodge=0.5 if complex_ else False, err_kws={"lw": 1.1}, ax=ax,
         )
     elif kind == "point":
         sns.pointplot(
             data=raw, **xy, **hue, errorbar=errorbar, capsize=0.1, linewidth=0, linestyle="-",
-            markersize=4, zorder=10, dodge=0, err_kws={"lw": 1.1}, ax=ax,
+            marker=style.marker, markersize=4 * style.marker_scale, zorder=10, dodge=0, err_kws={"lw": 1.1}, ax=ax,
         )
     elif kind == "line":
-        _line(spec, raw, ax)
+        _line(spec, raw, ax, style)
     elif kind == "box":
         sns.boxplot(data=raw, **xy, **hue, showfliers=False, zorder=0, ax=ax)
     elif kind == "violin":
@@ -144,15 +165,17 @@ def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax) -> None:
         raise ValueError(kind)
 
 
-def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str) -> None:
+def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str, style: FigureStyle = BASELINE) -> None:
+    """Draw one figure. `spec` must already carry the style's group counts (`style.apply`)."""
     with plt.rc_context(RC_PARAMS), warnings.catch_warnings():
         warnings.simplefilter("ignore")  # swarmplot overlap warnings
         complex_ = spec.design == "complex"
-        fig, ax = plt.subplots(figsize=(6, 5) if complex_ else (5, 5))
+        figsize = style.figsize or tuple(s * style.fig_scale for s in ((6, 5) if complex_ else (5, 5)))
+        fig, ax = plt.subplots(figsize=figsize)
         if spec.design == "simple":
-            _simple(spec, raw, ax)
+            _simple(spec, raw, ax, style)
         else:
-            _replicate(spec, raw, ax)
+            _replicate(spec, raw, ax, style)
         if spec.plot_kind != "pie":
             # scale is set AFTER the aggregate plot so seaborn computes arithmetic mean ± SD and
             # linear quartiles (with a log axis already in place it aggregates in log space)
@@ -167,11 +190,11 @@ def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str) -> None:
             ax.set_ylabel(Y_LABEL)
         if spec.points:
             # after the scale: swarm layout is computed in screen space
-            _swarm(spec, raw, ax, size=2 if spec.plot_kind == "violin" else 4)
+            _swarm(spec, raw, ax, style)
         ax.set_box_aspect(1)
         if complex_:
             sns.move_legend(ax, loc="upper left", bbox_to_anchor=(1.02, 1.02), title="Hue")
         plt.tight_layout()
         # strip version metadata so PNG bytes are reproducible
-        fig.savefig(path, dpi=DPI, metadata={"Software": None})
+        fig.savefig(path, dpi=style.dpi, metadata={"Software": None})
         plt.close(fig)

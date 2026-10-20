@@ -215,3 +215,62 @@ def test_runner_runs_models_concurrently(tmp_path):
     assert cfg["mockllm/a"].reasoning_effort == "minimal" and cfg["mockllm/b"].reasoning_effort == "low"
     assert cfg["mockllm/a"].max_connections == 7
     assert all(l.status == "success" for l in logs)
+
+
+# --- figure-style ablations -------------------------------------------------------------------
+
+def test_style_group_counts_and_sorting():
+    from figextract.style import FigureStyle
+
+    for name, kw in [("barplot_vertical", {}), ("barplot_vertical_error_point", {}),
+                     ("barplot_horizontal_error_point_complex", {})]:
+        base = get_spec(name)
+        st = FigureStyle("t", sort_groups="asc", n_groups=5, n_hue=2 if base.design == "complex" else None)
+        spec = st.apply(base)
+        assert spec.n_x1 == 5 and (spec.n_x2 == 2 if base.design == "complex" else True)
+        raw, truth = make_data(spec, 2, st)
+        assert len(truth) == spec.n_x1 * spec.n_x2
+        col = "Mean"
+        by_group = truth.groupby(truth.columns[0])[col].mean()
+        assert by_group.is_monotonic_increasing
+        raw_d, truth_d = make_data(spec, 2, FigureStyle("t", sort_groups="desc", n_groups=5))
+        assert truth_d.groupby(truth_d.columns[0])["Mean"].mean().is_monotonic_decreasing
+
+
+def test_style_figures_differ_and_resolution(tmp_path):
+    from PIL import Image
+
+    from figextract.plotting import render
+    from figextract.style import STYLES, FigureStyle, get_style
+
+    spec = get_spec("barplot_vertical_error_point")
+    raw, _ = make_data(spec, 0)
+    sizes = {}
+    for sname in ("baseline", "dpi_75", "size_2x"):
+        p = tmp_path / f"{sname}.png"
+        render(spec, raw, p, STYLES[sname])
+        sizes[sname] = Image.open(p).size
+    assert sizes["dpi_75"][0] * 2 == pytest.approx(sizes["baseline"][0], abs=2)
+    assert sizes["size_2x"][0] == pytest.approx(sizes["baseline"][0] * 2, abs=4)
+    # every preset renders on every plot family
+    for t in ("pie", "lineplot_horizontal_error_point_complex", "violinplot_vertical_error_point_log",
+              "meanplot_vertical_error", "pointplot_vertical_error_complex", "boxplot_vertical_error_point"):
+        s = get_spec(t)
+        for st in STYLES.values():
+            ss = st.apply(s)
+            r, _ = make_data(ss, 0, st)
+            render(ss, r, tmp_path / "x.png", st)
+    with pytest.raises(ValueError):
+        FigureStyle("bad", n_hue=4)
+    assert task_dir("pie", "dpi_75") != task_dir("pie") and get_style(None).is_baseline
+
+
+def test_image_detail_and_max_tokens():
+    from figextract.tasks import DEFAULT_MAX_TOKENS, build_dataset, figextract
+
+    generate_task(get_spec("79_pie"), 1)
+    ds = build_dataset("79_pie", 1, "v1_unified")
+    img = [c for c in ds[0].input[0].content if c.type == "image"][0]
+    assert img.detail == "high" and DEFAULT_MAX_TOKENS == 65536
+    t = figextract(task="79_pie", n_figures=1)
+    assert t.config.max_tokens == 65536
