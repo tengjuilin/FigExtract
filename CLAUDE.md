@@ -11,7 +11,7 @@ scientific figures, built on Inspect (https://inspect.aisi.org.uk/) with models 
   (`python -m figextract.run ...` without `--yes`), check `python -m figextract.budget status`.
   The user should also set a $20 credit limit on the OpenRouter key (only hard guarantee).
 - `archive/` (gitignored) holds the original per-task notebooks — read-only reference.
-- `data/`, `logs/`, `results/`, `_old/` are generated and gitignored (`_old/` = P0–P4 dev outputs, safe to delete). Figures are deterministic from seeds.
+- `data/`, `logs/`, `results/`, `_old/` are generated and gitignored (`_old/` = P0–P4 dev outputs + the first full run on the old 30×2/detail-auto spec in `_old/full/`; safe to delete). Figures are deterministic from seeds.
 - Re-scoring after parser/scorer changes is free: `python -m figextract.rescore logs/<dir>`. Never re-run models for that.
 - Delegate mechanical/porting work to Sonnet subagents; keep design/scoring decisions here.
 
