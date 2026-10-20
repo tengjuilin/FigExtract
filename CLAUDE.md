@@ -17,7 +17,7 @@ scientific figures, built on Inspect (https://inspect.aisi.org.uk/) with models 
 ## Layout
 `src/figextract/`: `specs.py` (TaskSpec registry, 129-task factorial) · `data_gen.py` (seeded data + truth) ·
 `plotting.py` (renderers) · `generate.py` (CLI, contact sheet) · `prompts.py` · `parsing.py` ·
-`scoring.py` (scorer, metrics, epoch reducer) · `tasks.py` (Inspect `@task figextract`) ·
+`scoring.py` (scorer, metrics, epoch reducer) · `classify.py` (success → accuracy/precision/recall/F1) · `tasks.py` (Inspect `@task figextract`) ·
 `budget.py` (pricing, ledger) · `run.py` (budget-guarded runner, phase `full` or ad-hoc `--tasks`) · `rescore.py` ·
 `export.py` (logs → parquet) · `power.py` (variance components → N/E). `notebooks/`: `data-analysis.ipynb`
 (set `TASK`), `meta-analysis.ipynb`. `configs/models.yaml` (dev models, cap), `configs/pricing.yaml` (generated).
@@ -99,6 +99,11 @@ uv run inspect view --log-dir logs                             # browse transcri
   `STYLES` (dpi_*, size_*, marker_*, palette_*, sorted_*, groups_*, hue_2); styled data in `data/_styles/<style>/<task>/`
   (same seeds → paired with baseline). Use `generate --style X`, `run --style X --image-detail ...`; export has
   `Style`/`Image Detail` columns. Sorting relabels groups so means are monotone along A, B, C...
+
+- **Success classification** (`classify.py`, both notebooks): success = |% screen error| < 1 % AND |% error| < 1 % (`classify.DEFAULT`, user decision).
+  Per truth value: TP = reported & success, FP = reported & not, FN = missing (incl. unparsed/errored samples, counted
+  from `samples`). No TN → Accuracy = TP/(TP+FP+FN). Recall ≈ 1 (coverage ~100 %), so accuracy ≈ precision.
+  Sensitivity grid: thresholds {0.1, 0.25, 0.5, 1, 2, 5} % for screen alone, % error alone, and screen × % error with AND / OR.
 
 ## History
 Dev phases P0–P4 (budget ledger, findings, variance pilot, removed conventions) are in `docs/dev-history.md`.
