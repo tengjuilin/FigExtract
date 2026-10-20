@@ -2,6 +2,7 @@
 
     uv run python -m figextract.budget pricing    # refresh configs/pricing.yaml from OpenRouter
     uv run python -m figextract.budget status     # ledger: actual spend recorded in logs/
+    uv run python -m figextract.budget meta       # refresh configs/model_meta.yaml (open weights, release date)
 
 The ledger sums model usage cost over every eval log under logs/ (mock logs excluded). Where
 Inspect did not record total_cost, cost is recomputed from token counts and pricing.yaml.
@@ -20,6 +21,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "configs" / "models.yaml"
 PRICING = ROOT / "configs" / "pricing.yaml"
+MODEL_META = ROOT / "configs" / "model_meta.yaml"
+RESULTS = ROOT / "results" / "full"
 LOG_DIR = ROOT / "logs"
 
 # a-priori per-call token estimates, replaced by measured means once logs exist
@@ -49,6 +52,35 @@ def fetch_pricing(model_ids: list[str]) -> dict:
 
 def load_pricing() -> dict:
     return yaml.safe_load(PRICING.read_text()) if PRICING.exists() else {}
+
+
+def model_meta(m: dict) -> dict:
+    """Open weights = OpenRouter lists a Hugging Face repo; release date = the canonical slug's YYYYMMDD
+    suffix (OpenRouter's version date), else the date OpenRouter added the model."""
+    import datetime as dt
+    import re
+
+    hit = re.search(r"-(\d{8})$", m.get("canonical_slug") or "")
+    date = dt.datetime.strptime(hit[1], "%Y%m%d").date() if hit else dt.date.fromtimestamp(m["created"])
+    return {
+        "open_weights": bool(m.get("hugging_face_id")),
+        "hugging_face_id": m.get("hugging_face_id") or None,
+        "release_date": date.isoformat(),
+    }
+
+
+def fetch_model_meta(model_ids: list[str]) -> dict:
+    """Write configs/model_meta.yaml keyed by the export's `Model` (provider/model, no openrouter/ prefix).
+    Hand-edits survive only until the next refresh."""
+    data = requests.get("https://openrouter.ai/api/v1/models", timeout=30).json()["data"]
+    by_id = {m["id"]: m for m in data}
+    out = {mid: model_meta(by_id[mid]) for mid in (m.removeprefix("openrouter/") for m in model_ids)}
+    MODEL_META.write_text(yaml.safe_dump(out, sort_keys=True))
+    return out
+
+
+def load_model_meta() -> dict:
+    return yaml.safe_load(MODEL_META.read_text()) if MODEL_META.exists() else {}
 
 
 def register_costs() -> None:
@@ -123,11 +155,15 @@ def estimate_cost(model: str, n_calls: int, reasoning_effort: str = "none") -> f
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["pricing", "status"])
+    ap.add_argument("cmd", choices=["pricing", "status", "meta"])
     args = ap.parse_args()
     cfg = load_config()
     if args.cmd == "pricing":
         print(yaml.safe_dump(fetch_pricing([m["id"] for m in cfg["models"]])))
+    elif args.cmd == "meta":
+        # dev models + every benchmark model folder (results/full/<provider:model>/)
+        ids = {m["id"] for m in cfg["models"]} | {d.name.replace(":", "/") for d in RESULTS.glob("*:*") if d.is_dir()}
+        print(yaml.safe_dump(fetch_model_meta(sorted(ids))))
     else:
         rows = ledger()
         by_model: dict[str, list[LedgerRow]] = {}

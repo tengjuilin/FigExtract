@@ -14,6 +14,9 @@ Writes (per output folder):
   final_res_df.parquet merge_res_df averaged over epochs (archive `final_res_df`)
   samples.parquet      one row per (…, image, epoch): parsed, coverage, tokens, cost, timing, raw answer
 
+Tokens: input_tokens = full prompt incl. provider-cached tokens (= input_tokens_uncached +
+input_tokens_cache_read + input_tokens_cache_write); cost is as billed (cached tokens are cheaper).
+
 Timing (seconds, per sample):
   latency_s       sum of model-call working time = API round-trip incl. generation (primary time metric)
   working_time_s  sample working time (excludes waiting for a connection slot / rate-limit backoff)
@@ -53,6 +56,26 @@ def _timing(sample, output_tokens) -> dict:
     }
 
 
+def _tokens(usage) -> dict:
+    """Cache-aware token counts. Inspect's `input_tokens` excludes prompt tokens the provider cached
+    (OpenAI via OpenRouter reports ~3 uncached + ~1027 `input_tokens_cache_write` per figure), so
+    `input_tokens` here is the full prompt size = uncached + cache read + cache write (comparable across
+    models); `cost` stays as billed."""
+    if usage is None:
+        return dict.fromkeys(["input_tokens", "input_tokens_uncached", "input_tokens_cache_read",
+                              "input_tokens_cache_write", "output_tokens", "reasoning_tokens", "cost"])
+    read, write = usage.input_tokens_cache_read or 0, usage.input_tokens_cache_write or 0
+    return {
+        "input_tokens": usage.input_tokens + read + write,
+        "input_tokens_uncached": usage.input_tokens,
+        "input_tokens_cache_read": read,
+        "input_tokens_cache_write": write,
+        "output_tokens": usage.output_tokens,  # includes reasoning_tokens
+        "reasoning_tokens": usage.reasoning_tokens,
+        "cost": usage.total_cost,
+    }
+
+
 def _log_rows(path) -> tuple[list[dict], list[dict]]:
     log = read_eval_log(path)
     if log.status != "success" and not log.samples:
@@ -86,8 +109,7 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
                 "parsed": sc.value.get("parsed") if sc else 0.0,
                 "coverage": sc.value.get("coverage") if sc else 0.0,
                 "error": str(s.error.message) if s.error else None,
-                "input_tokens": usage.input_tokens if usage else None,
-                "output_tokens": usage.output_tokens if usage else None,
+                **_tokens(usage),
                 "reasoning_tokens": usage.reasoning_tokens if usage else None,
                 "cost": usage.total_cost if usage else None,
                 **_timing(s, usage.output_tokens if usage else None),

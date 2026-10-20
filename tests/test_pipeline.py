@@ -190,12 +190,28 @@ def test_export_includes_timing(tmp_path):
                  log_dir=str(tmp_path / "logs"), display="none")
     tables = export([str(tmp_path / "logs")], tmp_path / "out")
     s = tables["samples"]
-    for c in ("latency_s", "working_time_s", "total_time_s", "n_model_calls", "cache_hit", "output_tps"):
+    for c in ("input_tokens", "input_tokens_uncached", "input_tokens_cache_read", "input_tokens_cache_write",
+              "latency_s", "working_time_s", "total_time_s", "n_model_calls", "cache_hit", "output_tps"):
         assert c in s.columns
     assert (s["n_model_calls"] == 1).all() and s["latency_s"].notna().all()
     assert "max_connections" not in tables["merge_res_df"].columns
     f = tables["final_res_df"].iloc[0]
     assert (f["Experiment"], f["Plot Kind"], f["Design"], f["Axis"]) == ("barplot_vertical", "bar", "simple", "linear")
+
+
+def test_export_input_tokens_include_cache():
+    from inspect_ai.model import ModelUsage
+
+    from figextract.export import _tokens
+
+    u = ModelUsage(input_tokens=3, output_tokens=316, total_tokens=1346, input_tokens_cache_write=1027,
+                   input_tokens_cache_read=0, reasoning_tokens=202, total_cost=0.0057)
+    t = _tokens(u)
+    assert (t["input_tokens"], t["input_tokens_uncached"], t["input_tokens_cache_write"]) == (1030, 3, 1027)
+    assert t["input_tokens"] + t["output_tokens"] == u.total_tokens and t["cost"] == 0.0057
+    t = _tokens(ModelUsage(input_tokens=1191, output_tokens=124, input_tokens_cache_read=None))
+    assert (t["input_tokens"], t["input_tokens_cache_read"]) == (1191, 0)
+    assert _tokens(None)["input_tokens"] is None
 
 
 def test_runner_runs_models_concurrently(tmp_path):
@@ -290,3 +306,13 @@ def test_per_model_layout(tmp_path):
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["mockllm:a", "mockllm:b"]
     s = load_results(tmp_path / "out", "samples")
     assert sorted(s["Model"]) == ["mockllm/a", "mockllm/b"]
+
+
+def test_model_meta():
+    from figextract.budget import model_meta
+
+    open_m = {"canonical_slug": "z-ai/glm-5.3-flash-20260826", "hugging_face_id": "zai-org/GLM-5.3-Flash", "created": 0}
+    assert model_meta(open_m) == {"open_weights": True, "hugging_face_id": "zai-org/GLM-5.3-Flash", "release_date": "2026-08-26"}
+    closed_m = {"canonical_slug": "google/gemini-x", "hugging_face_id": "", "created": 1_790_000_000}
+    meta = model_meta(closed_m)
+    assert meta["open_weights"] is False and meta["hugging_face_id"] is None and meta["release_date"].startswith("2026-")
