@@ -6,10 +6,9 @@ scientific figures, built on Inspect (https://inspect.aisi.org.uk/) with models 
 ## Ground rules
 - Python only; `uv` for packages (`uv sync`, `uv run ...`). Python 3.12.
 - **Never commit or print the API key.** `OPENROUTER_API_KEY` lives in `.env` (gitignored); `.env.example` is the template.
-- **Spend cap: $20** (`configs/models.yaml`), counted from logs under `logs/` only (dev-phase P0–P4 spend,
-  ~$8.2, sat in logs now moved to `_old/`). Always dry-run first
-  (`python -m figextract.run ...` without `--yes`), check `python -m figextract.budget status`.
-  The user should also set a $20 credit limit on the OpenRouter key (only hard guarantee).
+- **Spend cap ($20, `configs/models.yaml`) is dev-only**: it and the per-sample `cost_limit` apply to ad-hoc runs
+  (counted from logs under `logs/`), NOT to `--phase full`, which is uncapped. Still dry-run first
+  (`python -m figextract.run ...` without `--yes`) to see the estimate; `python -m figextract.budget status`.
 - `archive/` (gitignored) holds the original per-task notebooks — read-only reference.
 - `data/`, `logs/`, `results/`, `_old/` are generated and gitignored (`_old/` = P0–P4 dev outputs + the first full run on the old 30×2/detail-auto spec in `_old/full/`; safe to delete). Figures are deterministic from seeds.
 - Re-scoring after parser/scorer changes is free: `python -m figextract.rescore logs/<dir>`. Never re-run models for that.
@@ -56,7 +55,7 @@ uv run inspect view --log-dir logs                             # browse transcri
   log, e.g. `log_scale=True`. Swarm is drawn after the scale. Replicate data are lognormal per group (median
   loguniform 0.2–20, log-SD U(0.2,0.5)) so all points are on-axis and Mean − SD > 0 (tested, 30 figs).
   Violins on log: `cut=0, density_norm="width"`. Prompt SD definition is log-specific (bars look asymmetric).
-  SD screen error on log = log10 error of the upper bar end (true Mean + SD) / 4 decades; % error stays on SD.
+  Log % screen error = (log10 pred − log10 truth) / decades of the axis (e.g. pred 1e4, true 2e4, axis 1e3..1e5 → −0.301/2), for every stat including SD (applied to the SD value itself).
 - **Seeds**: simple designs `seed=img_idx`; replicate/complex `img_idx*100+6` (archive). Figures 0–19 match
   archive data; same seed across plot types → paired comparisons across chart types.
 - **Truth**: sample stats (mean, SD ddof=1, linear quartiles) = what seaborn/matplotlib draws.
@@ -87,7 +86,7 @@ uv run inspect view --log-dir logs                             # browse transcri
 - **Reasoning**: OpenRouter rejects `reasoning_effort=none` for gpt-6.1-sol and claude-sonnet-5.5
   ("Reasoning is mandatory"); `minimal` is the lowest setting for all three dev models.
 - **Max tokens = 2^16 (65536)** (`DEFAULT_MAX_TOKENS` in tasks.py): reasoning models can burn thousands of tokens
-  before the CSV; billing is per token used and `cost_limit` still caps each sample.
+  before the CSV; billing is per token used (the dev `cost_limit` caps each sample except in `--phase full`).
 - **Image detail = high** (`image_detail` task arg / `--image-detail`, default `high` for all models): GPT's `auto`
   billed ~half the image tokens of other models (gpt-6.1-sol ~550 vs ~1050–1250 input tokens/call). Logged as `Image Detail` in the export (old logs: `auto`).
 - **Figure-style ablations** (`style.py`, `FigureStyle`): dpi, fig_scale/figsize, marker_scale/marker, palette,

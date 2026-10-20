@@ -1,4 +1,4 @@
-"""Budget-guarded eval runner (real models via OpenRouter).
+"""Eval runner (real models via OpenRouter); the dev budget cap applies to ad-hoc runs, not `--phase full`.
 
     uv run python -m figextract.run --phase full          # print estimate only
     uv run python -m figextract.run --phase full --yes    # run it
@@ -107,8 +107,10 @@ def main() -> None:
         est[m["id"]] = budget.estimate_cost(m["id"], n_calls, effort)
         print(f"{m['id']:45s} effort={effort:8s} calls={n_calls:5d} est=${est[m['id']]:.3f}")
     total_est, spent, cap = sum(est.values()), budget.spent(), cfg["budget_cap_usd"]
-    print(f"estimate ${total_est:.3f} + spent ${spent:.3f} = ${total_est + spent:.3f} (cap ${cap:.2f})")
-    if total_est + spent > cap:
+    capped = args.phase != "full"  # the cap is a dev-phase guard; the full benchmark is uncapped
+    print(f"estimate ${total_est:.3f} + spent ${spent:.3f} = ${total_est + spent:.3f}"
+          + (f" (cap ${cap:.2f})" if capped else " (no cap: full benchmark)"))
+    if capped and total_est + spent > cap:
         sys.exit("REFUSED: would exceed budget cap")
     if not args.yes:
         print("dry run; pass --yes to execute")
@@ -119,7 +121,7 @@ def main() -> None:
     from inspect_ai import eval as inspect_eval
 
     task_objs = build_tasks(models, plan, tasks, args.first_figure, args.max_connections,
-                            cfg["per_sample_cost_limit_usd"])
+                            cfg["per_sample_cost_limit_usd"] if capped else None)
     inspect_eval(
         task_objs,
         log_dir=str(budget.LOG_DIR / (args.phase or "adhoc")),
@@ -129,7 +131,7 @@ def main() -> None:
         display="plain",
     )
     print(f"spent so far: ${budget.spent():.3f}")
-    if budget.spent() > cap:
+    if capped and budget.spent() > cap:
         sys.exit("WARNING: budget cap exceeded")
 
 

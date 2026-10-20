@@ -42,13 +42,7 @@ def value_errors(pred: pd.DataFrame, truth: pd.DataFrame, spec: TaskSpec) -> pd.
             t, p = float(r[f"{st} Ground Truth"]), float(r[f"{st} Annotated"])
             err = p - t
             if spec.yscale == "log":
-                # an SD is a length, not a position: score where the upper bar end lands
-                # (true Mean + SD), so mean errors are not double-counted
-                shift = float(r["Mean Ground Truth"]) if st == "SD" else 0.0
-                pos_p, pos_t = p + shift, t + shift
-                screen = (
-                    (math.log10(pos_p) - math.log10(pos_t)) / spec.axis_span * 100 if pos_p > 0 else np.nan
-                )
+                screen = (math.log10(p) - math.log10(t)) / spec.axis_span * 100 if p > 0 and t > 0 else np.nan
             else:
                 screen = err / spec.axis_span * 100
             rows.append(

@@ -116,12 +116,13 @@ def test_screen_error_linear_and_log():
     e = value_errors(pd.DataFrame({"Group": ["A"], "Mean": [10.0]}), pd.DataFrame({"Group": ["A"], "Mean": [1.0]}), log)
     assert e.loc[0, "Percent Screen Error"] == pytest.approx(25.0)  # one decade of four
 
-    # log-axis SD: scored by the upper bar end (true Mean + SD); percent error stays relative to SD
+    # log-axis SD: same log formula applied to the SD value itself; percent error stays relative to SD
     log_sd = get_spec("barplot_vertical_error_log")
     truth = pd.DataFrame({"Group": ["A"], "Mean": [5.0], "SD": [5.0]})
+    e = value_errors(pd.DataFrame({"Group": ["A"], "Mean": [5.0], "SD": [50.0]}), truth, log_sd).set_index("Stat")
+    assert e.loc["SD", "Percent Screen Error"] == pytest.approx(25.0)  # 5 -> 50: one decade of four
+    assert e.loc["SD", "Percent Error"] == pytest.approx(900.0)
     e = value_errors(pd.DataFrame({"Group": ["A"], "Mean": [5.0], "SD": [95.0]}), truth, log_sd).set_index("Stat")
-    assert e.loc["SD", "Percent Screen Error"] == pytest.approx(25.0)  # 10 -> 100: one decade
-    assert e.loc["SD", "Percent Error"] == pytest.approx(1800.0)
     assert e.loc["SD", "Annotated"] == 95.0
 
 
