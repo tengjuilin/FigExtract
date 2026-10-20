@@ -35,12 +35,17 @@ If `import figextract` fails in the kernel, macOS may have hidden the editable `
 uv run python -m figextract.generate --all --contact-sheet     # figures + truth (data/)
 uv run pytest                                                  # incl. mockllm end-to-end ($0)
 uv run python -m figextract.run --phase full                   # estimate; add --yes to run
-uv run python -m figextract.export logs/full --out results/full # -> results/full/*.parquet
+uv run python -m figextract.export logs/full --out results/full --per-model  # -> results/full/<model>/*.parquet
 uv run python -m figextract.power                              # N/E recommendation
 uv run inspect view --log-dir logs                             # browse transcripts
 ```
 
 ## Design decisions
+- **Result layout**: the benchmark lives in `logs/full/<model>/` and `results/full/<model>/`, `<model>` = API name with
+  `:` for `/` (`model_dir`: `openrouter/google/gemini-3.8-flash` → `google:gemini-3.8-flash`). `run --phase full` moves its logs
+  into the per-model folders when done; a run with a custom `--log-dir` is filed with
+  `export --organize logs/<dir> --into logs/full`. Notebooks and `power` read all model folders via `load_results`
+  (`RESULTS` defaults to `results/full`); re-export one model by pointing `export` at `logs/full/<model>`.
 - **Tasks** = full factorial (129 = 128 + pie), named `{kind}plot_{orientation}[_error][_point][_complex][_log]`:
   kind {bar, mean, line, point, box, violin} × orientation {vertical, horizontal} × error bars × raw points
   (swarm) × design {simple = 10 groups, complex = 3×3 hue (5×3 for pointplot)} × axis {linear, log}.

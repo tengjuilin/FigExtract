@@ -1,6 +1,6 @@
 """Sample-size calibration: how many figures (N) and epochs (E) per task?
 
-    uv run python -m figextract.power [results/values_long.parquet] [--target 0.25]
+    uv run python -m figextract.power [results/full | …/values_long.parquet] [--target 0.25]
 
 Outcome y = ln(|percent screen error| + floor), per value. Nested design per (model setting, task, stat):
     figure f  >  group g (G per figure)  >  epoch e (E per group)
@@ -20,6 +20,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from .export import load_results
 
 ROOT = Path(__file__).resolve().parents[2]
 FLOOR = 1e-3  # % of axis; avoids log(0) for exact answers
@@ -80,12 +82,14 @@ def recommend(grid: pd.DataFrame, target: float, quantile: float = 0.9) -> pd.Da
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("values", nargs="?", default=str(ROOT / "results" / "values_long.parquet"))
+    ap.add_argument("values", nargs="?", default=str(ROOT / "results" / "full"),
+                    help="values_long.parquet, or a results folder (per-model subfolders are concatenated)")
     ap.add_argument("--target", type=float, default=0.25, help="CI half-width on mean ln error")
     ap.add_argument("--min-epochs", type=int, default=2, help="E>=2 keeps run-to-run consistency measurable")
     ap.add_argument("--out", default=str(ROOT / "results"))
     args = ap.parse_args()
-    long = pd.read_parquet(args.values)
+    src = Path(args.values)
+    long = pd.read_parquet(src) if src.is_file() else load_results(src, "values_long")
     comp, grid = analyze(long)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

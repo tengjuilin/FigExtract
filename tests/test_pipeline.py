@@ -272,3 +272,21 @@ def test_image_detail_and_max_tokens():
     assert img.detail == "high" and DEFAULT_MAX_TOKENS == 65536
     t = figextract(task="pie", n_figures=1)
     assert t.config.max_tokens == 65536
+
+
+def test_per_model_layout(tmp_path):
+    from figextract.export import export, load_results, model_dir, organize_logs
+
+    task = "barplot_vertical"
+    generate_task(get_spec(task), 1)
+    logs = tmp_path / "logs"
+    for name in ("a", "b"):
+        model = get_model(f"mockllm/{name}", custom_outputs=_echo_truth([task]))
+        inspect_eval(figextract(task=task, n_figures=1, epochs=1), model=model, log_dir=str(logs), display="none")
+    assert model_dir("openrouter/google/gemini-3.8-flash") == "google:gemini-3.8-flash"
+    assert organize_logs(logs) == {"mockllm:a": 1, "mockllm:b": 1}
+    assert sorted(p.parent.name for p in logs.rglob("*.eval")) == ["mockllm:a", "mockllm:b"]
+    export([str(logs)], tmp_path / "out", include_mock=True, per_model=True)
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["mockllm:a", "mockllm:b"]
+    s = load_results(tmp_path / "out", "samples")
+    assert sorted(s["Model"]) == ["mockllm/a", "mockllm/b"]

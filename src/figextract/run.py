@@ -5,7 +5,7 @@
     uv run python -m figextract.run --tasks barplot_vertical --n-figures 5 --models openrouter/google/gemini-3.8-flash --yes
 
 Phases:
-  full  benchmark  all 129 factorial tasks × 25 figs × 1 epoch (logs/full)
+  full  benchmark  all 129 factorial tasks × 25 figs × 1 epoch (logs/full/<model>/)
 Without --phase, --tasks (or `--tasks all`) runs ad hoc into logs/adhoc.
 """
 
@@ -140,14 +140,19 @@ def main() -> None:
                             cfg["per_sample_cost_limit_usd"] if capped else None)
     if args.report_every:
         _register_progress_hook(len(task_objs), args.report_every)
+    log_dir = budget.LOG_DIR / (args.log_dir or args.phase or "adhoc")
     inspect_eval(
         task_objs,
-        log_dir=str(budget.LOG_DIR / (args.log_dir or args.phase or "adhoc")),
+        log_dir=str(log_dir),
         max_tasks=args.max_tasks or len(task_objs),
         fail_on_error=0.2,
         tags=[args.phase or "adhoc"],
         display="plain",
     )
+    if args.phase == "full":  # benchmark layout: logs/full/<model>/ (export reads logs recursively)
+        from .export import organize_logs
+
+        organize_logs(log_dir)
     print(f"spent so far: ${budget.spent():.3f}")
     if capped and budget.spent() > cap:
         sys.exit("WARNING: budget cap exceeded")

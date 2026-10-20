@@ -1,12 +1,18 @@
 """Export Inspect logs to tidy tables for the analysis notebooks.
 
-    uv run python -m figextract.export [logs/full ...] [--out results]
+    uv run python -m figextract.export logs/full --out results/full --per-model  # benchmark layout
+    uv run python -m figextract.export logs/adhoc --out results/adhoc              # one combined export
+    uv run python -m figextract.export --organize logs/<dir> [--into logs/full]     # file logs per model
 
-Writes:
-  results/values_long.parquet  one row per (model setting, task, image, epoch, group, stat)
-  results/merge_res_df.parquet wide per (…, group) with archive column names (<Stat> Annotated, …)
-  results/final_res_df.parquet merge_res_df averaged over epochs (archive `final_res_df`)
-  results/samples.parquet      one row per (…, image, epoch): parsed, coverage, tokens, cost, timing, raw answer
+Benchmark layout (one folder per model, named by its API name with ':' for '/', `model_dir`):
+  logs/full/<model>/*.eval       e.g. logs/full/google:gemini-3.8-flash/
+  results/full/<model>/*.parquet read back (all models concatenated) with `load_results`
+
+Writes (per output folder):
+  values_long.parquet  one row per (model setting, task, image, epoch, group, stat)
+  merge_res_df.parquet wide per (…, group) with archive column names (<Stat> Annotated, …)
+  final_res_df.parquet merge_res_df averaged over epochs (archive `final_res_df`)
+  samples.parquet      one row per (…, image, epoch): parsed, coverage, tokens, cost, timing, raw answer
 
 Timing (seconds, per sample):
   latency_s       sum of model-call working time = API round-trip incl. generation (primary time metric)
@@ -19,6 +25,7 @@ Cache hits (cache_hit=True) have no real latency and should be excluded from tim
 from __future__ import annotations
 
 import argparse
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -157,9 +164,33 @@ def dedupe_samples(samples: pd.DataFrame, values: pd.DataFrame) -> tuple[pd.Data
     return best.drop(columns=["_ok", "_rec"]).sort_index(), values
 
 
-def export(
-    log_paths: list[str], out: Path, include_mock: bool = False, models: list[str] | None = None
-) -> dict[str, pd.DataFrame]:
+def model_dir(model: str) -> str:
+    """Per-model folder name: the API name with ':' for '/' (openrouter/google/gemini-3.8-flash -> google:gemini-3.8-flash)."""
+    return model.removeprefix("openrouter/").replace("/", ":")
+
+
+def organize_logs(src: Path, dest: Path | None = None) -> dict[str, int]:
+    """Move the .eval logs directly inside `src` into `dest/<model_dir>/` (dest defaults to src)."""
+    dest = dest or src
+    moved: dict[str, int] = {}
+    for p in sorted(Path(src).glob("*.eval")):
+        name = model_dir(read_eval_log(str(p), header_only=True).eval.model)
+        (dest / name).mkdir(parents=True, exist_ok=True)
+        shutil.move(str(p), dest / name / p.name)
+        moved[name] = moved.get(name, 0) + 1
+    for name, n in moved.items():
+        print(f"moved {n} logs -> {dest / name}")
+    return moved
+
+
+def load_results(results: Path, name: str) -> pd.DataFrame:
+    """Read `name`.parquet from a results folder: the per-model subfolders concatenated, else the folder itself."""
+    results = Path(results)
+    files = sorted(results.glob(f"*/{name}.parquet")) or [results / f"{name}.parquet"]
+    return pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+
+
+def _collect(log_paths: list[str], include_mock: bool, models: list[str] | None) -> tuple[list[dict], list[dict]]:
     infos = []
     for p in log_paths:
         infos += list_eval_logs(p, recursive=True)
@@ -173,6 +204,32 @@ def export(
             s = [r for r in s if any(m in r["Model"] for m in models)]
         values += v
         samples += s
+    return values, samples
+
+
+def export(
+    log_paths: list[str],
+    out: Path,
+    include_mock: bool = False,
+    models: list[str] | None = None,
+    per_model: bool = False,
+) -> dict[str, pd.DataFrame]:
+    """Export logs to `out/` (or `out/<model_dir>/` per model with per_model; returns the last model's tables)."""
+    values, samples = _collect(log_paths, include_mock, models)
+    if not per_model:
+        return _write(values, samples, Path(out))
+    tables = {}
+    for name in sorted({model_dir(r["Model"]) for r in samples}):
+        print(f"== {name}")
+        tables = _write(
+            [r for r in values if model_dir(r["Model"]) == name],
+            [r for r in samples if model_dir(r["Model"]) == name],
+            Path(out) / name,
+        )
+    return tables
+
+
+def _write(values: list[dict], samples: list[dict], out: Path) -> dict[str, pd.DataFrame]:
     out.mkdir(parents=True, exist_ok=True)
     samples_df, values_df = dedupe_samples(pd.DataFrame(samples), pd.DataFrame(values))
     long = add_derived(values_df)
@@ -190,10 +247,17 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("logs", nargs="*", default=[str(ROOT / "logs")])
     ap.add_argument("--out", default=str(ROOT / "results"))
+    ap.add_argument("--per-model", action="store_true", help="write out/<model>/ per model (benchmark layout)")
     ap.add_argument("--include-mock", action="store_true")
     ap.add_argument("--model", action="append", help="keep only models whose name contains this (repeatable)")
+    ap.add_argument("--organize", action="store_true", help="move logs into <dir>/<model>/ instead of exporting")
+    ap.add_argument("--into", help="with --organize: destination root (default: the log dir itself)")
     args = ap.parse_args()
-    export(args.logs, Path(args.out), args.include_mock, args.model)
+    if args.organize:
+        for p in args.logs:
+            organize_logs(Path(p), Path(args.into) if args.into else None)
+        return
+    export(args.logs, Path(args.out), args.include_mock, args.model, args.per_model)
 
 
 if __name__ == "__main__":
