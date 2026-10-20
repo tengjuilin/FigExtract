@@ -1,7 +1,7 @@
 """Task specifications: one TaskSpec per benchmark task.
 
 Tasks are the full factorial of plot kind × orientation × error bars × raw points × design × axis
-scale (minus combinations that make no sense), plus the pie chart. Archive task IDs resolve as aliases.
+scale (minus combinations that make no sense), plus the pie chart.
 """
 
 from __future__ import annotations
@@ -82,45 +82,12 @@ ALWAYS_ERROR = {"mean", "box", "violin"}  # error bars / whiskers / quartiles ar
 NEVER_POINTS = {"point"}  # point plots conventionally show no raw data points
 LOG_AXIS = (1e-2, 1e2)
 
-# archive task IDs (archive/ folders, old logs) -> factorial task names
-ARCHIVE_ALIASES = {
-    "01_barplot_vertical": "barplot_vertical",
-    "02_barplot_horizontal": "barplot_horizontal",
-    "03_barplot_vertical_error": "barplot_vertical_error",
-    "04_barplot_horizontal_error": "barplot_horizontal_error",
-    "05_barplot_vertical_error_point": "barplot_vertical_error_point",
-    "06_barplot_horizontal_error_point": "barplot_horizontal_error_point",
-    "09_barplot_vertical_error_point_complex": "barplot_vertical_error_point_complex",
-    "10_barplot_horizontal_error_point_complex": "barplot_horizontal_error_point_complex",
-    "13_meanplot_vertical_error": "meanplot_vertical_error",
-    "14_meanplot_horizontal_error": "meanplot_horizontal_error",
-    "15_meanplot_vertical_error_point": "meanplot_vertical_error_point",
-    "16_meanplot_horizontal_error_point": "meanplot_horizontal_error_point",
-    "19_meanplot_vertical_error_point_complex": "meanplot_vertical_error_point_complex",
-    "20_meanplot_horizontal_error_point_complex": "meanplot_horizontal_error_point_complex",
-    "21_lineplot_vertical": "lineplot_vertical",
-    "22_lineplot_horizontal": "lineplot_horizontal",
-    "23_lineplot_vertical_error": "lineplot_vertical_error",
-    "24_lineplot_horizontal_error": "lineplot_horizontal_error",
-    "27_lineplot_vertical_error_point_complex": "lineplot_vertical_error_point_complex",
-    "28_lineplot_horizontal_error_point_complex": "lineplot_horizontal_error_point_complex",
-    "33_pointplot_vertical_error": "pointplot_vertical_error",
-    "34_pointplot_horizontal_error": "pointplot_horizontal_error",
-    # archive named every complex task "_error_point_complex"; its pointplots draw no raw points
-    "37_pointplot_vertical_error_point_complex": "pointplot_vertical_error_complex",
-    "38_pointplot_horizontal_error_point_complex": "pointplot_horizontal_error_complex",
-    "50_boxplot_horizontal_error_point_complex": "boxplot_horizontal_error_point_complex",
-    "60_violinplot_horizontal_error_point_complex": "violinplot_horizontal_error_point_complex",
-    "79_pie": "pie",
-    "101_barplot_vertical_log": "barplot_vertical_log",
+# tasks whose figure-generation code exists in archive/ (the rest of the factorial is reconstructed)
+ARCHIVE_CODED = {
+    "barplot_vertical", "barplot_horizontal_error_point_complex", "meanplot_horizontal_error_point_complex",
+    "pointplot_horizontal_error_complex", "boxplot_horizontal_error_point_complex",
+    "violinplot_horizontal_error_point_complex", "pie", "barplot_vertical_log",
 }
-# archive tasks that had figure-generation code (the rest of the factorial is reconstructed)
-ARCHIVE_CODED = {ARCHIVE_ALIASES[k] for k in (
-    "01_barplot_vertical", "10_barplot_horizontal_error_point_complex",
-    "20_meanplot_horizontal_error_point_complex", "38_pointplot_horizontal_error_point_complex",
-    "50_boxplot_horizontal_error_point_complex", "60_violinplot_horizontal_error_point_complex",
-    "79_pie", "101_barplot_vertical_log",
-)}
 
 
 def task_name(kind: str, orientation: str, error: bool, points: bool, complex_: bool, log: bool) -> str:
@@ -161,6 +128,6 @@ TASKS: dict[str, TaskSpec] = {s.name: s for s in _variants()}
 
 def get_spec(name: str) -> TaskSpec:
     try:
-        return TASKS[ARCHIVE_ALIASES.get(name, name)]
+        return TASKS[name]
     except KeyError as e:
         raise KeyError(f"Unknown task {name!r}. Known: {sorted(TASKS)}") from e

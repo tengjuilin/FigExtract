@@ -1,6 +1,6 @@
 """Re-score existing eval logs in place after parser/scorer changes (no model calls, $0).
 
-    uv run python -m figextract.rescore logs/p1 [logs/p0 ...]
+    uv run python -m figextract.rescore logs/full [logs/adhoc ...]
 """
 
 from __future__ import annotations

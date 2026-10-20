@@ -22,7 +22,7 @@ DEFAULT_N_FIGURES = 25
 
 
 def task_dir(task: str, style: str | FigureStyle | None = None) -> Path:
-    """Data folder of a task; archive aliases share the canonical task's data, styled variants live apart."""
+    """Data folder of a task; styled variants live apart."""
     style = get_style(style)
     root = DATA_DIR if style.is_baseline else DATA_DIR / "_styles" / style.name
     return root / get_spec(task).name

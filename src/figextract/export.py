@@ -1,6 +1,6 @@
 """Export Inspect logs to tidy tables for the analysis notebooks.
 
-    uv run python -m figextract.export [logs/p0 logs/p2 ...] [--out results]
+    uv run python -m figextract.export [logs/full ...] [--out results]
 
 Writes:
   results/values_long.parquet  one row per (model setting, task, image, epoch, group, stat)
@@ -56,7 +56,6 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
     targs = log.eval.task_args or {}
     task, prompt = targs.get("task"), targs.get("prompt", "v1_unified")
     spec = get_spec(task)
-    task = spec.name  # archive IDs in old logs -> factorial name
     base = {
         "Experiment": task,
         **factors(spec),

@@ -1,15 +1,12 @@
 """Budget-guarded eval runner (real models via OpenRouter).
 
-    uv run python -m figextract.run --phase p0            # print estimate only
-    uv run python -m figextract.run --phase p0 --yes      # run it
-    uv run python -m figextract.run --tasks 01_barplot_vertical --n-figures 5 --epochs 1 --models openrouter/google/gemini-3.8-flash --yes
+    uv run python -m figextract.run --phase full          # print estimate only
+    uv run python -m figextract.run --phase full --yes    # run it
+    uv run python -m figextract.run --tasks barplot_vertical --n-figures 5 --models openrouter/google/gemini-3.8-flash --yes
 
-Phases (dev budget plan, see CLAUDE.md):
-  p0  smoke           all tasks × 1 fig × 1 epoch (archive-era: 28 tasks)
-  p1  prompt tuning   6 tasks × 5 figs × 1 epoch × {v0_archive, v1_unified}
-  p2  variance pilot  4 tasks × 30 figs × 3 epochs  -> power.py
-  p3  reasoning       2 tasks × 10 figs × 1 epoch, reasoning_effort=medium
-  p4  factorial smoke all 129 factorial tasks × 1 fig × 1 epoch (p0 ran the 28 archive tasks)
+Phases:
+  full  benchmark  all 129 factorial tasks × 25 figs × 1 epoch (logs/full)
+Without --phase, --tasks (or `--tasks all`) runs ad hoc into logs/adhoc.
 """
 
 from __future__ import annotations
@@ -23,20 +20,7 @@ from . import budget
 from .specs import TASKS
 from .style import STYLES
 
-P1_TASKS = [
-    "barplot_vertical", "barplot_horizontal_error_point_complex", "lineplot_vertical_error",
-    "boxplot_horizontal_error_point_complex", "pie", "barplot_vertical_log",
-]
-P2_TASKS = [
-    "barplot_vertical", "barplot_horizontal_error_point_complex",
-    "boxplot_horizontal_error_point_complex", "barplot_vertical_log",
-]
 PHASES = {
-    "p0": dict(tasks=sorted(TASKS), n_figures=1, epochs=1, prompts=["v1_unified"]),
-    "p1": dict(tasks=P1_TASKS, n_figures=5, epochs=1, prompts=["v0_archive", "v1_unified"]),
-    "p2": dict(tasks=P2_TASKS, n_figures=30, epochs=3, prompts=["v1_unified"]),
-    "p3": dict(tasks=P2_TASKS[:2], n_figures=10, epochs=1, prompts=["v1_unified"], reasoning="medium"),
-    "p4": dict(tasks=sorted(TASKS), n_figures=1, epochs=1, prompts=["v1_unified"]),
     "full": dict(tasks=sorted(TASKS), n_figures=25, epochs=1, prompts=["v1_unified"]),  # real benchmark
 }
 

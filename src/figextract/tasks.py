@@ -57,7 +57,7 @@ def build_dataset(
 
 @task
 def figextract(
-    task: str = "01_barplot_vertical",
+    task: str = "barplot_vertical",
     n_figures: int = DEFAULT_N_FIGURES,
     epochs: int = DEFAULT_EPOCHS,
     prompt: str = "v1_unified",

@@ -11,7 +11,7 @@ from inspect_ai.model import ContentImage, ModelOutput, get_model
 from figextract.data_gen import make_data
 from figextract.generate import generate_task, task_dir
 from figextract.parsing import parse_completion
-from figextract.prompts import build_prompt
+from figextract.prompts import PROMPTS, build_prompt
 from figextract.scoring import summarize, value_errors
 from figextract.specs import TASKS, get_spec
 from figextract.tasks import figextract
@@ -21,17 +21,14 @@ from figextract.tasks import figextract
 def test_task_registry():
     from collections import Counter
 
-    from figextract.specs import ARCHIVE_ALIASES
-
     kinds = Counter(s.plot_kind for s in TASKS.values())
     assert kinds == {"bar": 32, "line": 32, "mean": 16, "point": 16, "box": 16, "violin": 16, "pie": 1}
     assert not any(s.plot_kind in ("mean", "box", "violin") and not s.error for s in TASKS.values())
     assert not any(s.plot_kind == "point" and s.points for s in TASKS.values())
     assert len({(s.plot_kind, s.orientation, s.error, s.points, s.design == "complex", s.yscale)
                 for s in TASKS.values()}) == len(TASKS)
-    assert all(get_spec(a).name == n for a, n in ARCHIVE_ALIASES.items())
-    assert get_spec("38_pointplot_horizontal_error_point_complex").n_x1 == 5
-    assert get_spec("101_barplot_vertical_log").axis_span == pytest.approx(4.0)
+    assert get_spec("pointplot_horizontal_error_complex").n_x1 == 5
+    assert get_spec("barplot_vertical_log").axis_span == pytest.approx(4.0)
     assert get_spec("barplot_vertical").design == "simple"
     assert get_spec("barplot_vertical_point").design == "replicate"
 
@@ -67,12 +64,12 @@ def test_archive_seed_compat():
     # archive 01_barplot_vertical: np.random.seed(0); uniform(5, 95) x10
     np.random.seed(0)
     expected = [np.random.uniform(5, 95) for _ in range(10)]
-    _, truth = make_data(get_spec("01_barplot_vertical"), 0)
+    _, truth = make_data(get_spec("barplot_vertical"), 0)
     assert truth["Mean"].tolist() == pytest.approx(expected)
 
 
 # ---------- parsing ----------
-SPEC_C = get_spec("10_barplot_horizontal_error_point_complex")
+SPEC_C = get_spec("barplot_horizontal_error_point_complex")
 
 
 def test_parse_fenced_with_prose():
@@ -100,13 +97,13 @@ def test_parse_positional_and_failure():
 
 
 def test_parse_pie_archive_header():
-    r = parse_completion("Group,Value\nA,20.5\nB,79.5\n", get_spec("79_pie"))
+    r = parse_completion("Group,Value\nA,20.5\nB,79.5\n", get_spec("pie"))
     assert r.ok and r.df["Value"].sum() == 100
 
 
 # ---------- scoring ----------
 def test_screen_error_linear_and_log():
-    spec = get_spec("01_barplot_vertical")
+    spec = get_spec("barplot_vertical")
     truth = pd.DataFrame({"Group": ["A", "B"], "Mean": [50.0, 20.0]})
     pred = pd.DataFrame({"Group": ["A"], "Mean": [51.0]})
     e = value_errors(pred, truth, spec)
@@ -115,7 +112,7 @@ def test_screen_error_linear_and_log():
     s = summarize(e, spec, True)
     assert s["coverage"] == 0.5 and s["Mean_abs_screen"] == pytest.approx(1.0)
 
-    log = get_spec("101_barplot_vertical_log")
+    log = get_spec("barplot_vertical_log")
     e = value_errors(pd.DataFrame({"Group": ["A"], "Mean": [10.0]}), pd.DataFrame({"Group": ["A"], "Mean": [1.0]}), log)
     assert e.loc[0, "Percent Screen Error"] == pytest.approx(25.0)  # one decade of four
 
@@ -130,7 +127,7 @@ def test_screen_error_linear_and_log():
 
 def test_prompts_render_all():
     for name in TASKS:
-        for v in ("v0_archive", "v1_unified"):
+        for v in PROMPTS:
             p = build_prompt(get_spec(name), v)
             assert "CSV" in p
     assert "asymmetric" in build_prompt(get_spec("meanplot_vertical_error_log"))
@@ -155,7 +152,7 @@ def _echo_truth(tasks):
     return out
 
 
-@pytest.mark.parametrize("task", ["01_barplot_vertical", "50_boxplot_horizontal_error_point_complex", "79_pie",
+@pytest.mark.parametrize("task", ["barplot_vertical", "boxplot_horizontal_error_point_complex", "pie",
                                   "pointplot_horizontal_complex_log", "lineplot_vertical_point"])
 def test_end_to_end_mock(task, tmp_path):
     generate_task(get_spec(task), 2)
@@ -178,14 +175,14 @@ def test_parse_skips_comma_prose_before_csv():
         "The total is 19.5 + 80.5 = 100. I rounded to A 19.5, B 80.5.\n\n"
         "Group,Value\nA,19.5\nB,80.5\n"
     )
-    r = parse_completion(text, get_spec("79_pie"))
+    r = parse_completion(text, get_spec("pie"))
     assert r.ok and r.df["Value"].tolist() == [19.5, 80.5]
 
 
 def test_export_includes_timing(tmp_path):
     from figextract.export import export
 
-    task = "01_barplot_vertical"
+    task = "barplot_vertical"
     generate_task(get_spec(task), 2)
     model = get_model("mockllm/model", custom_outputs=_echo_truth([task]))
     inspect_eval(figextract(task=task, n_figures=2, epochs=1), model=model,
@@ -203,7 +200,7 @@ def test_export_includes_timing(tmp_path):
 def test_runner_runs_models_concurrently(tmp_path):
     from figextract.run import build_tasks
 
-    tasks = ["01_barplot_vertical", "79_pie"]
+    tasks = ["barplot_vertical", "pie"]
     for t in tasks:
         generate_task(get_spec(t), 1)
     models = [{"id": "mockllm/a", "reasoning_effort": "minimal"}, {"id": "mockllm/b", "reasoning_effort": "low"}]
@@ -268,9 +265,9 @@ def test_style_figures_differ_and_resolution(tmp_path):
 def test_image_detail_and_max_tokens():
     from figextract.tasks import DEFAULT_MAX_TOKENS, build_dataset, figextract
 
-    generate_task(get_spec("79_pie"), 1)
-    ds = build_dataset("79_pie", 1, "v1_unified")
+    generate_task(get_spec("pie"), 1)
+    ds = build_dataset("pie", 1, "v1_unified")
     img = [c for c in ds[0].input[0].content if c.type == "image"][0]
     assert img.detail == "high" and DEFAULT_MAX_TOKENS == 65536
-    t = figextract(task="79_pie", n_figures=1)
+    t = figextract(task="pie", n_figures=1)
     assert t.config.max_tokens == 65536
