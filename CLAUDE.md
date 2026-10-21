@@ -21,7 +21,8 @@ scientific figures, built on Inspect (https://inspect.aisi.org.uk/) with models 
 `budget.py` (pricing, ledger) · `run.py` (budget-guarded runner, phase `full` or ad-hoc `--tasks`) · `rescore.py` ·
 `export.py` (logs → parquet) · `power.py` (variance components → N/E). `notebooks/`: `data-analysis.ipynb`
 (set `TASK`), `meta_analysis/` (cross-task, split by topic for render speed: `01_error_boxplots` · `02_error_distributions` ·
-`03_tasks_and_factors` · `04_decimals` · `05_time_cost_tokens` · `06_model_metadata` · `07_success_classification`; each
+`03_tasks_and_factors` · `04_decimals` · `05_time_cost_tokens` · `06_model_metadata` · `07_success_classification` ·
+`08_bias_and_consistency` (signed bias, SD misreadings, tick snapping, within-figure error correlation); each
 sets `RESULTS`/`PROMPT`/`EXPERIMENTS`, calls `mc.load(...)` from the shared module `meta_common.py`, then explicitly
 imports the helpers and data-dependent names it uses — after `load`, which sets them — so IDEs resolve every name;
 `run.py` executes them headless and exports `html/<name>.html` (gitignored; the .ipynb stay output-free)).
