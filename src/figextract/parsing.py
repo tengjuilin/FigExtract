@@ -46,7 +46,7 @@ def _norm(name: str) -> str:
 
 def normalize_label(x: object) -> str:
     s = str(x).strip().strip('"').strip("'").strip()
-    s = re.sub(r"^(group|hue|category)\s+", "", s, flags=re.I)
+    s = re.sub(r"^(group|hue|category)\s+", "", s, flags=re.IGNORECASE)
     return s.upper()
 
 
@@ -65,7 +65,7 @@ def _is_header(line: str, spec: TaskSpec) -> bool:
 
 
 def extract_csv_text(text: str, spec: TaskSpec | None = None) -> str:
-    fence = re.findall(r"```(?:csv|text)?\s*\n(.*?)```", text, flags=re.S | re.I)
+    fence = re.findall(r"```(?:csv|text)?\s*\n(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
     if fence:
         text = max(fence, key=len)
     lines = [ln for ln in text.strip().splitlines() if ln.strip()]

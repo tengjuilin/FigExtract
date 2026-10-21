@@ -131,7 +131,7 @@ def figextract_scorer(task: str):
             explanation=parsed.error or "; ".join(parsed.notes) or None,
             metadata={
                 "values": errors.to_dict(orient="records") if errors is not None else [],
-                "n_pred_rows": 0 if parsed.df is None else int(len(parsed.df)),
+                "n_pred_rows": 0 if parsed.df is None else len(parsed.df),
             },
         )
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from .data_gen import make_data
 from .plotting import render
 from .specs import TASKS, TaskSpec, get_spec
-from .style import BASELINE, STYLES, FigureStyle, get_style
+from .style import STYLES, FigureStyle, get_style
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"

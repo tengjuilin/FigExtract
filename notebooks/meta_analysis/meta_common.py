@@ -16,11 +16,12 @@ import os
 import warnings
 from pathlib import Path
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import seaborn as sns
-from adjustText import adjust_text  # repel scatter labels
+from matplotlib.collections import LineCollection, PolyCollection
+from matplotlib.patches import Patch
 from scipy import stats
 
 # plot settings
@@ -80,6 +81,12 @@ ERR_GROUPS: dict[str, list[str]] = globals().get("ERR_GROUPS", {})
 ERR_SETS: dict[str, list[str]] = globals().get("ERR_SETS", {})
 
 
+def present(levels, column):
+    """`levels` that occur in `column`, in the given order (unique() first: iterating ~10^5 strings is slow)."""
+    seen = set(column.unique())
+    return [lv for lv in levels if lv in seen]
+
+
 def has(stat, metric="Percent Absolute Screen Error"):
     c = f"{stat} {metric}"
     return c in final_res_df and final_res_df[c].notna().any()
@@ -113,7 +120,7 @@ def load(results=RESULTS, prompt=PROMPT, experiments=EXPERIMENTS):
     CENTRAL_STATS = LOCATION_STATS
     ERROR_STATS = SPREAD_STATS + [s for s in ["Q1", "Q3"] if has(s)]  # SD (bar/line/mean/point), Q1/Q3 (box/violin)
     VALUE_GROUPS = {"central": CENTRAL_STATS, "error": ERROR_STATS}
-    KIND_ORDER = [k for k in ["bar", "line", "mean", "point", "box", "violin", "pie"] if k in set(df["Plot Kind"])]
+    KIND_ORDER = present(["bar", "line", "mean", "point", "box", "violin", "pie"], df["Plot Kind"])
     KIND_PALETTE = dict(zip(KIND_ORDER, sns.color_palette("tab10", len(KIND_ORDER))))
     ERR_GROUPS = {"location": LOCATION_STATS, **({"SD": SPREAD_STATS} if SPREAD_STATS else {})}
     ERR_SETS = ERR_GROUPS  # same grouping, name used by the cost / metadata analyses
@@ -133,21 +140,65 @@ def style_err_ax(ax, xlabel):
         ax.axvline(v, color="k", lw=0.5, ls="--")
     ax.set_xlabel(xlabel)
 
+def quantile_boxplot(ax, d, x, order, hue=None, hue_order=None, palette=None, color="lightgray", whis=(5, 95),
+                     width=0.8):
+    """Horizontal boxes of `x` per Model Settings (rows in `order`, first at the top), dodged by `hue`.
+
+    Same layout as sns.boxplot(showfliers=False, whis=whis), so a dodged sns.stripplot lines up on top. The quantiles
+    come from one groupby and each hue level is drawn as one PolyCollection (boxes) + one LineCollection (whiskers,
+    caps, medians) instead of ~6 artists per box: much faster with hundreds of boxes.
+    """
+    keys = ["Model Settings", hue] if hue else ["Model Settings"]
+    q = d.groupby(keys, observed=True)[x].quantile([whis[0] / 100, 0.25, 0.5, 0.75, whis[1] / 100]).unstack()
+    levels = hue_order if hue else [None]
+    colors = palette if isinstance(palette, dict) else dict(zip(levels, palette or [color] * len(levels)))
+    w = width / len(levels)
+    h = 0.8 * w  # box height
+    for j, level in enumerate(levels):
+        rows = [(i, (model, level) if hue else model) for i, model in enumerate(order)]
+        rows = [(i, key) for i, key in rows if key in q.index]
+        if not rows:
+            continue
+        y = np.array([i for i, _ in rows]) + w * (j - (len(levels) - 1) / 2)
+        lo, q1, med, q3, hi = q.loc[[key for _, key in rows]].to_numpy().T
+        boxes = np.stack([np.c_[q1, y - h / 2], np.c_[q3, y - h / 2], np.c_[q3, y + h / 2], np.c_[q1, y + h / 2]], axis=1)
+        segments = np.concatenate([
+            np.stack([np.c_[lo, y], np.c_[q1, y]], axis=1),  # lower whisker
+            np.stack([np.c_[q3, y], np.c_[hi, y]], axis=1),  # upper whisker
+            np.stack([np.c_[lo, y - h / 4], np.c_[lo, y + h / 4]], axis=1),  # caps
+            np.stack([np.c_[hi, y - h / 4], np.c_[hi, y + h / 4]], axis=1),
+            np.stack([np.c_[med, y - h / 2], np.c_[med, y + h / 2]], axis=1),  # median
+        ])
+        ax.add_collection(PolyCollection(boxes, facecolors=colors[level], edgecolors="0.25", linewidths=1, zorder=2))
+        ax.add_collection(LineCollection(segments, colors="0.25", linewidths=1, zorder=2))
+    ax.autoscale_view()
+    ax.set_yticks(range(len(order)), order)
+    ax.set_ylim(len(order) - 0.5, -0.5)
+    ax.set_ylabel("Model Settings")
+    if hue:
+        handles = [Patch(facecolor=colors[lv], edgecolor="0.25", label=lv) for lv in levels]
+        ax.legend(handles=handles, title=hue)
+
+
 def box_panels(d, order, title, hue=None, hue_order=None, palette=None, strip=True, legend_kw=None,
-               box_h=0.06, row_pad=0.1, extra_h=1.0):
+               box_h=0.06, row_pad=0.1, extra_h=1.0, min_row_h=0.32):
     """Two panels (|% error|, |% screen error|) of boxplots per Model Settings; d has columns named as ERR_METRICS.
 
-    Height = models x (row_pad + box_h x hue levels) + extra_h inches."""
-    kw = dict(hue=hue, hue_order=hue_order, palette=palette) if hue else dict(color="lightgray")
+    Height = models x max(min_row_h, row_pad + box_h x hue levels) + extra_h inches; min_row_h keeps the
+    model labels from overlapping when there are only one or two boxes per model."""
     n_hue = len(hue_order) if hue else 1
-    fig, axs = plt.subplots(1, 2, figsize=(14, len(order) * (row_pad + box_h * n_hue) + extra_h), sharey=True)
+    fig, axs = plt.subplots(1, 2, figsize=(14, len(order) * max(min_row_h, row_pad + box_h * n_hue) + extra_h), sharey=True)
     for ax, (m, label) in zip(axs, ERR_METRICS.items()):
         dm = d[d[m] > 0]
-        sns.boxplot(data=dm, y="Model Settings", x=m, order=order, showfliers=False, whis=(5, 95), ax=ax,
-                    legend=ax is axs[-1], **kw)
+        quantile_boxplot(ax, dm, m, order, hue=hue, hue_order=hue_order, palette=palette)
+        if hue and ax is not axs[-1]:
+            ax.get_legend().remove()
+        if ax is not axs[0]:
+            ax.set_ylabel("")
         if strip:
-            sk = dict(hue=hue, hue_order=hue_order, palette=palette, dodge=True) if hue else dict(color="C0")
-            sns.stripplot(data=dm.sample(min(len(dm), 60000), random_state=0), y="Model Settings", x=m, order=order,
+            sk = {"hue": hue, "hue_order": hue_order, "palette": palette, "dodge": True} if hue else {"color": "C0"}
+            # 20k points show the spread as well as 60k and draw ~2x faster
+            sns.stripplot(data=dm.sample(min(len(dm), 20000), random_state=0), y="Model Settings", x=m, order=order,
                           alpha=0.15, size=2, legend=False, ax=ax, **sk)
         style_err_ax(ax, label)
     if hue:
@@ -159,7 +210,7 @@ def box_panels(d, order, title, hue=None, hue_order=None, palette=None, strip=Tr
 def meta_box(stat):
     d = final_res_df.rename(columns={f"{stat} {m}": m for m in ERR_METRICS}).dropna(subset=list(ERR_METRICS))
     order = d.groupby("Model Settings")["Percent Absolute Screen Error"].median().sort_values().index.tolist()
-    box_panels(d, order, stat, hue="Plot Kind", hue_order=[k for k in KIND_ORDER if k in set(d["Plot Kind"])], palette=KIND_PALETTE)
+    box_panels(d, order, stat, hue="Plot Kind", hue_order=present(KIND_ORDER, d["Plot Kind"]), palette=KIND_PALETTE)
 
 def meta_box_by_experiment(stat, kind):
     """Itemized boxplots: one box per experiment within a plot kind."""
@@ -170,7 +221,7 @@ def meta_box_by_experiment(stat, kind):
     order = d.groupby("Model Settings")["Percent Absolute Screen Error"].median().sort_values().index.tolist()
     exps = sorted(d["Experiment"].unique())
     box_panels(d, order, f"{stat}: {kind}", hue="Experiment", hue_order=exps, palette=sns.color_palette("husl", len(exps)),
-               strip=False, legend_kw=dict(fontsize=7, title=None), box_h=0.04, row_pad=0.25, extra_h=1.5)
+               strip=False, legend_kw={"fontsize": 7, "title": None}, box_h=0.04, row_pad=0.25, extra_h=1.5)
 
 
 def pooled(stats_, extra=()):
@@ -186,13 +237,36 @@ def meta_box_pooled(stats_, title, by_kind=True):
     """|% error| and |% screen error| pooled over `stats_` per Model Settings, optionally split by plot kind."""
     d = pooled(stats_)
     order = d.groupby("Model Settings")["Percent Absolute Screen Error"].median().sort_values().index.tolist()
-    kinds = [k for k in KIND_ORDER if k in set(d["Plot Kind"])]
-    box_panels(d, order, f"{title} ({', '.join(stats_)})", **(dict(hue="Plot Kind", hue_order=kinds, palette=KIND_PALETTE) if by_kind
+    kinds = present(KIND_ORDER, d["Plot Kind"])
+    box_panels(d, order, f"{title} ({', '.join(stats_)})", **({"hue": "Plot Kind", "hue_order": kinds, "palette": KIND_PALETTE} if by_kind
                                                             else {}))
     return d.groupby("Model Settings")[list(ERR_METRICS)].quantile([0.5, 0.95]).unstack().loc[order]
 
 
 # ---------------------------------------------------------------- per-model grids
+def _tick_label(v):
+    return f"{v:g}" if isinstance(v, (int, float)) else str(v)
+
+
+def annotated_heatmap(ax, pv, vmin=0, vmax=1, cmap="viridis", fmt="{:.2f}", fontsize=7):
+    """Annotated heatmap of a pivot table (first row at the bottom) drawn with imshow + text.
+
+    ~10x faster than sns.heatmap(annot=True) for grids of small panels. Returns the image for a colorbar.
+    """
+    cm, values = plt.get_cmap(cmap), pv.to_numpy(float)
+    im = ax.imshow(values, cmap=cm, vmin=vmin, vmax=vmax, origin="lower", aspect="auto")
+    for (i, j), v in np.ndenumerate(values):
+        if np.isfinite(v):
+            r, g, b, _ = cm((v - vmin) / (vmax - vmin))
+            dark = 0.299 * r + 0.587 * g + 0.114 * b < 0.5  # perceived luminance of the cell colour
+            ax.text(j, i, fmt.format(v), ha="center", va="center", fontsize=fontsize, color="w" if dark else "k")
+    ax.set_xticks(range(values.shape[1]), [_tick_label(c) for c in pv.columns])
+    ax.set_yticks(range(values.shape[0]), [_tick_label(r) for r in pv.index])
+    ax.set_xlabel(pv.columns.name or "")
+    ax.set_ylabel(pv.index.name or "")
+    return im
+
+
 def per_model_sample(d, n=4000, seed=0):
     """At most n rows per model, so dense models do not dominate scatter/KDE plots."""
     return d.sample(frac=1, random_state=seed).groupby("Model Settings").head(n)

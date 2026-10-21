@@ -23,7 +23,8 @@ scientific figures, built on Inspect (https://inspect.aisi.org.uk/) with models 
 (set `TASK`), `meta_analysis/` (cross-task, split by topic for render speed: `01_error_boxplots` · `02_error_distributions` ·
 `03_tasks_and_factors` · `04_decimals` · `05_time_cost_tokens` · `06_model_metadata` · `07_success_classification`; each
 sets `RESULTS`/`PROMPT`/`EXPERIMENTS`, calls `mc.load(...)` from the shared module `meta_common.py`, then explicitly
-imports the helpers and data-dependent names it uses — after `load`, which sets them — so IDEs resolve every name).
+imports the helpers and data-dependent names it uses — after `load`, which sets them — so IDEs resolve every name;
+`run.py` executes them headless and exports `html/<name>.html` (gitignored; the .ipynb stay output-free)).
 `configs/models.yaml` (dev models, cap), `configs/pricing.yaml` (generated).
 
 ## Environment setup
@@ -41,6 +42,7 @@ uv run pytest                                                  # incl. mockllm e
 uv run python -m figextract.run --phase full                   # estimate; add --yes to run
 uv run python -m figextract.export logs/full --out results/full --per-model  # -> results/full/<model>/*.parquet
 uv run python -m figextract.power                              # N/E recommendation
+uv run python notebooks/meta_analysis/run.py [01 07 ...]       # execute meta-analysis notebooks -> html/
 uv run inspect view --log-dir logs                             # browse transcripts
 ```
 

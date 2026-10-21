@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import math
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -146,7 +147,7 @@ def _echo_truth(tasks):
 
     def out(messages, tools, tool_choice, config):
         img = next(c for c in messages[-1].content if isinstance(c, ContentImage)).image
-        raw = base64.b64decode(img.split(",", 1)[1]) if img.startswith("data:") else open(img, "rb").read()
+        raw = base64.b64decode(img.split(",", 1)[1]) if img.startswith("data:") else Path(img).read_bytes()
         truth = pd.read_csv(lookup[hashlib.md5(raw).hexdigest()])
         return ModelOutput.from_content("mockllm/model", "```csv\n" + truth.to_csv(index=False) + "```")
 
@@ -221,7 +222,7 @@ def test_runner_runs_models_concurrently(tmp_path):
     for t in tasks:
         generate_task(get_spec(t), 1)
     models = [{"id": "mockllm/a", "reasoning_effort": "minimal"}, {"id": "mockllm/b", "reasoning_effort": "low"}]
-    objs = build_tasks(models, dict(n_figures=1, epochs=1, prompts=["v1_unified"]), tasks, max_connections=7)
+    objs = build_tasks(models, {"n_figures": 1, "epochs": 1, "prompts": ["v1_unified"]}, tasks, max_connections=7)
     logs = inspect_eval(objs, log_dir=str(tmp_path), max_tasks=len(objs), display="none")
     assert sorted((l.eval.model, l.eval.task_args["task"]) for l in logs) == [
         (m, t) for m in ("mockllm/a", "mockllm/b") for t in tasks]
@@ -242,12 +243,12 @@ def test_style_group_counts_and_sorting():
         st = FigureStyle("t", sort_groups="asc", n_groups=5, n_hue=2 if base.design == "complex" else None)
         spec = st.apply(base)
         assert spec.n_x1 == 5 and (spec.n_x2 == 2 if base.design == "complex" else True)
-        raw, truth = make_data(spec, 2, st)
+        _raw, truth = make_data(spec, 2, st)
         assert len(truth) == spec.n_x1 * spec.n_x2
         col = "Mean"
         by_group = truth.groupby(truth.columns[0])[col].mean()
         assert by_group.is_monotonic_increasing
-        raw_d, truth_d = make_data(spec, 2, FigureStyle("t", sort_groups="desc", n_groups=5))
+        _raw_d, truth_d = make_data(spec, 2, FigureStyle("t", sort_groups="desc", n_groups=5))
         assert truth_d.groupby(truth_d.columns[0])["Mean"].mean().is_monotonic_decreasing
 
 
@@ -284,7 +285,7 @@ def test_image_detail_and_max_tokens():
 
     generate_task(get_spec("pie"), 1)
     ds = build_dataset("pie", 1, "v1_unified")
-    img = [c for c in ds[0].input[0].content if c.type == "image"][0]
+    img = next(c for c in ds[0].input[0].content if c.type == "image")
     assert img.detail == "high" and DEFAULT_MAX_TOKENS == 65536
     t = figextract(task="pie", n_figures=1)
     assert t.config.max_tokens == 65536

@@ -41,3 +41,10 @@ def test_stat_groups():
     assert list(r.index) == ["central", "error", "all"]
     assert r.loc["central", "N"] == r.loc["error", "N"] == 6 and r.loc["all", "N"] == 12
     assert r.loc["all", "TP"] == 2
+
+
+def test_group_columns_kept_without_unreturned_values():
+    values, _ = _frames()
+    for by in (["Model Settings"], ["Model Settings", "Stat"]):
+        r = confusion(values, None, by)
+        assert list(r.columns[: len(by)]) == by and r["N"].sum() == 3

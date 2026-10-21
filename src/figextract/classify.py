@@ -28,9 +28,12 @@ ALL = "all"
 SAMPLE_KEYS = ["Model Settings", "Prompt", "Style", "Image Detail", "Experiment", "Image ID", "Iteration ID"]
 
 
-def success(values: pd.DataFrame, screen: float | None = DEFAULT["screen"], pct: float | None = DEFAULT["pct"],
-            how: str = DEFAULT["how"]) -> pd.Series:
-    """Boolean per value row: |screen err| < screen and/or |% err| < pct (None = criterion unused). NaN -> False."""
+def success(values: pd.DataFrame | dict, screen: float | None = DEFAULT["screen"], pct: float | None = DEFAULT["pct"],
+            how: str = DEFAULT["how"]) -> np.ndarray:
+    """Boolean per value row: |screen err| < screen and/or |% err| < pct (None = criterion unused). NaN -> False.
+
+    values: a frame, or a dict of the SCREEN / PCT columns as arrays (faster when called many times).
+    """
     conds = []
     if screen is not None:
         conds.append(values[SCREEN] < screen)
@@ -65,6 +68,49 @@ def scores(tp, fp, fn) -> dict:
         return {"Accuracy": tp / (tp + fp + fn), "Precision": p, "Recall": r, "F1": 2 * p * r / (p + r)}
 
 
+class _Counter:
+    """Group codes for `by` over one set of value rows, reused for any success mask.
+
+    Grouping once and counting with np.bincount makes many success criteria (the sensitivity grid) cheap.
+    """
+
+    def __init__(self, values: pd.DataFrame, by: list[str], missing: pd.DataFrame | None):
+        idx = values.set_index(by).index
+        extra = (missing.groupby(by, dropna=False)["n"].sum() if missing is not None and len(missing)
+                 else pd.Series(dtype=float))
+        keys = idx.unique()
+        if len(extra):  # include groups whose values were all unreturned (union of an empty index drops the name)
+            keys = keys.union(extra.index)
+        self.keys = keys.sort_values()
+        self.codes = self.keys.get_indexer(idx)
+        self.extra_fn = extra.reindex(self.keys, fill_value=0).to_numpy()
+        self.reported = values["Annotated"].notna().to_numpy()
+
+    def table(self, ok: np.ndarray) -> pd.DataFrame:
+        n, r = len(self.keys), self.reported
+        out = pd.DataFrame({"TP": np.bincount(self.codes[ok & r], minlength=n),
+                            "FP": np.bincount(self.codes[~ok & r], minlength=n),
+                            "FN": np.bincount(self.codes[~r], minlength=n) + self.extra_fn}, index=self.keys).astype(int)
+        out["N"] = out[["TP", "FP", "FN"]].sum(axis=1)
+        return out.assign(**scores(out["TP"], out["FP"], out["FN"])).reset_index()
+
+
+def _stat_group_parts(values: pd.DataFrame, missing: pd.DataFrame | None, stat_groups: bool):
+    """(label, row mask, missing subset) per stat group present, plus "all"; one unlabelled part if not stat_groups."""
+    if not stat_groups:
+        return [(None, np.ones(len(values), bool), missing)]
+    parts = []
+    for g, sts in [*STAT_GROUPS.items(), (ALL, None)]:
+        m = values["Stat"].isin(sts).to_numpy() if sts else np.ones(len(values), bool)
+        if m.any():
+            parts.append((g, m, missing[missing["Stat"].isin(sts)] if sts and missing is not None else missing))
+    return parts
+
+
+def _label(table: pd.DataFrame, group: str | None) -> pd.DataFrame:
+    return table if group is None else table.assign(**{"Stat Group": group})[["Stat Group", *table.columns]]
+
+
 def confusion(values: pd.DataFrame, samples: pd.DataFrame | None, by: list[str], ok: pd.Series | None = None,
               missing: pd.DataFrame | None = None, stat_groups: bool = False, **criterion) -> pd.DataFrame:
     """TP/FP/FN and Accuracy/Precision/Recall/F1 per `by` group.
@@ -73,29 +119,12 @@ def confusion(values: pd.DataFrame, samples: pd.DataFrame | None, by: list[str],
     returned (pass None to count only rows present); `missing` = precomputed `unreturned(values, samples)`.
     stat_groups: also split by `Stat Group` (each of STAT_GROUPS present, plus "all" pooling every stat).
     """
-    ok = pd.Series(success(values, **criterion) if ok is None else ok, index=values.index)
+    ok = np.asarray(success(values, **criterion) if ok is None else ok, dtype=bool)
     if missing is None and samples is not None:
         missing = unreturned(values, samples)
-    if stat_groups:
-        frames = []
-        for g, sts in [*STAT_GROUPS.items(), (ALL, None)]:
-            m = values["Stat"].isin(sts) if sts else pd.Series(True, index=values.index)
-            if not m.any():
-                continue
-            mi = None if missing is None else missing[missing["Stat"].isin(sts)] if sts else missing
-            frames.append(confusion(values[m], None, by, ok=ok[m], missing=mi).assign(**{"Stat Group": g}))
-        out = pd.concat(frames, ignore_index=True)
-        return out[["Stat Group", *out.columns[:-1]]]
-    ok = ok.to_numpy()
-    reported = values["Annotated"].notna().to_numpy()
-    lab = pd.DataFrame({"TP": ok & reported, "FP": ~ok & reported, "FN": ~reported}, index=values.index).astype(int)
-    out = pd.concat([values[by], lab], axis=1).groupby(by, dropna=False)[["TP", "FP", "FN"]].sum()
-    if missing is not None and len(missing):
-        extra = missing.groupby(by, dropna=False)["n"].sum()
-        out["FN"] = out["FN"].add(extra, fill_value=0)
-    out = out.fillna(0).astype(int)
-    out["N"] = out[["TP", "FP", "FN"]].sum(axis=1)
-    return out.assign(**scores(out["TP"], out["FP"], out["FN"])).reset_index()
+    frames = [_label(_Counter(values[m], by, mi).table(ok[m]), g)
+              for g, m, mi in _stat_group_parts(values, missing, stat_groups)]
+    return pd.concat(frames, ignore_index=True)
 
 
 def criteria(thrs=SENS_THRS) -> list[dict]:
@@ -112,10 +141,12 @@ def sensitivity(values: pd.DataFrame, samples: pd.DataFrame | None, by: list[str
     """`confusion` for every criterion in `grid` (default `criteria()`), stacked with criterion columns."""
     grid = criteria() if grid is None else grid
     missing = unreturned(values, samples) if samples is not None else None
+    parts = [(g, m, _Counter(values[m], by, mi)) for g, m, mi in _stat_group_parts(values, missing, stat_groups)]
+    screen, pct = values[SCREEN].to_numpy(), values[PCT].to_numpy()
     frames = []
     for c in grid:
-        ok = success(values, screen=c["screen"], pct=c["pct"], how=c["how"])
+        ok = success({SCREEN: screen, PCT: pct}, screen=c["screen"], pct=c["pct"], how=c["how"])
         mode = "screen" if c["pct"] is None else "pct" if c["screen"] is None else c["how"].upper()
-        frames.append(confusion(values, None, by, ok=ok, missing=missing, stat_groups=stat_groups).assign(
-            Criterion=c["Criterion"], Mode=mode, **{"Screen Thr": c["screen"], "Pct Thr": c["pct"]}))
+        crit = {"Criterion": c["Criterion"], "Mode": mode, "Screen Thr": c["screen"], "Pct Thr": c["pct"]}
+        frames += [_label(counter.table(ok[m]), g).assign(**crit) for g, m, counter in parts]
     return pd.concat(frames, ignore_index=True)

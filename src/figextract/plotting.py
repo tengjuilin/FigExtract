@@ -8,12 +8,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import pandas as pd  # noqa: E402
-import seaborn as sns  # noqa: E402
+import matplotlib.pyplot as plt
+import pandas as pd
+import seaborn as sns
 
-from .specs import TaskSpec  # noqa: E402
-from .style import BASELINE, FigureStyle  # noqa: E402
+from .specs import TaskSpec
+from .style import BASELINE, FigureStyle
 
 RC_PARAMS = {
     "font.family": "Arial",
@@ -45,12 +45,12 @@ Y_LABEL = "Quantity being measured on y axis"
 def _xy(spec: TaskSpec) -> dict:
     """seaborn x/y/orient kwargs for categorical column x1 and value column y."""
     if spec.orientation == "horizontal":
-        return dict(x="y", y="x1", orient="h")
-    return dict(x="x1", y="y", orient="v")
+        return {"x": "y", "y": "x1", "orient": "h"}
+    return {"x": "x1", "y": "y", "orient": "v"}
 
 
 def _hue(spec: TaskSpec) -> dict:
-    return dict(hue="x2") if spec.design == "complex" else {}
+    return {"hue": "x2"} if spec.design == "complex" else {}
 
 
 def _colors(spec: TaskSpec, style: FigureStyle) -> list:
@@ -64,7 +64,7 @@ def _color_kw(spec: TaskSpec, style: FigureStyle) -> dict:
     """seaborn color kwargs: palette for hue designs, first palette color otherwise."""
     if not style.palette:
         return {}
-    return dict(palette=style.palette) if spec.design == "complex" else dict(color=_colors(spec, style)[0])
+    return {"palette": style.palette} if spec.design == "complex" else {"color": _colors(spec, style)[0]}
 
 
 def _swarm(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASELINE) -> None:
@@ -80,7 +80,7 @@ def _simple(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASELINE
     x, y = raw["Group"].tolist(), raw["value"].to_numpy()
     horizontal = spec.orientation == "horizontal"
     colors = _colors(spec, style)
-    ckw = dict(color=colors[0]) if colors else {}
+    ckw = {"color": colors[0]} if colors else {}
     if spec.plot_kind == "bar":
         (ax.barh if horizontal else ax.bar)(x, y, **ckw)
     elif spec.plot_kind == "line":
@@ -89,7 +89,7 @@ def _simple(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASELINE
         ax.plot(*((y, x) if horizontal else (x, y)), marker=style.marker, markersize=4 * style.marker_scale,
                 linestyle="none", **ckw)
     elif spec.plot_kind == "pie":
-        ax.pie(y, labels=x, **(dict(colors=colors) if colors else {}))
+        ax.pie(y, labels=x, **({"colors": colors} if colors else {}))
     else:
         raise ValueError(f"simple design not supported for {spec.plot_kind}")
     if horizontal:
@@ -114,7 +114,7 @@ def _line(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASELINE) 
         g = sub.groupby("x1")["y"]
         m, s = g.mean().reindex(spec.x1_labels()), g.std().reindex(spec.x1_labels())
         s = s if spec.error else None
-        kw = dict(fmt=f"-{style.marker}", capsize=4, elinewidth=1.1, markersize=5 * style.marker_scale, label=h, zorder=5)
+        kw = {"fmt": f"-{style.marker}", "capsize": 4, "elinewidth": 1.1, "markersize": 5 * style.marker_scale, "label": h, "zorder": 5}
         if colors:
             kw["color"] = colors[k]
         if spec.orientation == "horizontal":

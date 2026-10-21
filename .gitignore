@@ -26,3 +26,6 @@ results/
 
 # old dev-phase outputs, moved aside (safe to delete)
 _old/
+
+# executed meta-analysis notebooks exported to HTML (notebooks/meta_analysis/run.py)
+notebooks/meta_analysis/html/

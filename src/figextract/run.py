@@ -21,7 +21,7 @@ from .specs import TASKS
 from .style import STYLES
 
 PHASES = {
-    "full": dict(tasks=sorted(TASKS), n_figures=25, epochs=1, prompts=["v1_unified"]),  # real benchmark
+    "full": {"tasks": sorted(TASKS), "n_figures": 25, "epochs": 1, "prompts": ["v1_unified"]},  # real benchmark
 }
 
 
