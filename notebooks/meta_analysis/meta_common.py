@@ -1,12 +1,17 @@
-"""Shared setup for the meta-analysis notebooks in this folder.
+"""Shared setup and helpers for the meta-analysis notebooks in this folder.
 
-Run from a notebook with `%run -i meta_common.py` (the -i shares the notebook namespace, so parameters set before
-it -- RESULTS, PROMPT, EXPERIMENTS -- are used, and the helpers below see the notebook's `final_res_df`).
-Defines: plot style; `final_res_df` (+ factor columns, log10 screen error); stat lists; boxplot helpers
-(`box_panels`, `meta_box`, `meta_box_by_experiment`, `pooled`, `meta_box_pooled`); per-model grid helpers;
-`factor_contrasts()`; `load_usage()`, `err_per_task`, `err_per_model`, `model_level_table()`.
+Usage (first cell of each notebook):
+
+    import meta_common as mc
+    final_res_df = mc.load(RESULTS, PROMPT, EXPERIMENTS)
+    from meta_common import LOCATION_STATS, meta_box, ...  # data-dependent names: import AFTER mc.load
+
+`load` reads the benchmark export and sets the module-level data state (`final_res_df`, stat lists, plot-kind order,
+error groups) that the helpers use. Importing the module applies the plot style. The state survives `%autoreload`
+(a reload re-executes this file in the same module dict, and the state is read back from it).
+Defines: `load`; boxplot helpers (`box_panels`, `meta_box`, `meta_box_by_experiment`, `pooled`, `meta_box_pooled`);
+per-model grid helpers; `factor_contrasts()`; `load_usage()`, `err_per_task`, `err_per_model`, `model_level_table()`.
 """
-# ruff: noqa: F821  (get_ipython and display are provided by IPython)
 import os
 import warnings
 from pathlib import Path
@@ -17,15 +22,6 @@ import pandas as pd
 import seaborn as sns
 from adjustText import adjust_text  # repel scatter labels
 from scipy import stats
-
-# parameters (a notebook may set these before %run -i)
-if "RESULTS" not in globals():
-    # benchmark export: one folder per model (results/full/<model>/), all loaded and concatenated
-    RESULTS = Path(os.environ.get("FIGEXTRACT_RESULTS", "../../results/full"))
-if "PROMPT" not in globals():
-    PROMPT = "v1_unified"
-if "EXPERIMENTS" not in globals():
-    EXPERIMENTS = None  # optional list of task names to restrict to (default: all)
 
 # plot settings
 plt.rcParams.update(
@@ -54,49 +50,81 @@ plt.rcParams.update(
         "legend.fontsize": 12,
     }
 )
-get_ipython().run_line_magic("config", "InlineBackend.figure_format = 'retina'")
-get_ipython().run_line_magic("matplotlib", "inline")
+try:
+    from IPython import get_ipython
+
+    get_ipython().run_line_magic("config", "InlineBackend.figure_format = 'retina'")
+    get_ipython().run_line_magic("matplotlib", "inline")
+except AttributeError:  # not running under IPython
+    pass
 warnings.filterwarnings("ignore", message="Glyph|findfont")
 
 # ---------------------------------------------------------------- data
-from figextract.export import load_results
-
-final_res_df = load_results(RESULTS, "final_res_df")
-final_res_df = final_res_df[final_res_df["Prompt"] == PROMPT].replace([np.inf, -np.inf], np.nan).reset_index(drop=True)
-if EXPERIMENTS:
-    final_res_df = final_res_df[final_res_df["Experiment"].isin(EXPERIMENTS)].reset_index(drop=True)
-assert len(final_res_df), f"No rows for PROMPT={PROMPT!r} in {RESULTS}"
-
-# factorial design factors (older exports lack them; derive from the task registry)
-from figextract.export import FACTOR_COLS, factors
+from figextract.export import FACTOR_COLS, factors, load_results
 from figextract.specs import get_spec
 
-if not set(FACTOR_COLS) <= set(final_res_df.columns):
-    _f = pd.DataFrame([{"Experiment": e, **factors(get_spec(e))} for e in final_res_df["Experiment"].unique()])
-    final_res_df = final_res_df.drop(columns=[c for c in FACTOR_COLS if c in final_res_df]).merge(_f, on="Experiment")
+# data state, set by load(); globals().get keeps it across %autoreload
+RESULTS: Path = globals().get("RESULTS", Path(os.environ.get("FIGEXTRACT_RESULTS", "../../results/full")))
+PROMPT: str = globals().get("PROMPT", "v1_unified")
+EXPERIMENTS: list[str] | None = globals().get("EXPERIMENTS")
+final_res_df: pd.DataFrame = globals().get("final_res_df", pd.DataFrame())
+LOCATION_STATS: list[str] = globals().get("LOCATION_STATS", [])
+SPREAD_STATS: list[str] = globals().get("SPREAD_STATS", [])
+ALL_STATS: list[str] = globals().get("ALL_STATS", [])
+CENTRAL_STATS: list[str] = globals().get("CENTRAL_STATS", [])
+ERROR_STATS: list[str] = globals().get("ERROR_STATS", [])
+VALUE_GROUPS: dict[str, list[str]] = globals().get("VALUE_GROUPS", {})
+KIND_ORDER: list[str] = globals().get("KIND_ORDER", [])
+KIND_PALETTE: dict = globals().get("KIND_PALETTE", {})
+ERR_GROUPS: dict[str, list[str]] = globals().get("ERR_GROUPS", {})
+ERR_SETS: dict[str, list[str]] = globals().get("ERR_SETS", {})
+
 
 def has(stat, metric="Percent Absolute Screen Error"):
     c = f"{stat} {metric}"
     return c in final_res_df and final_res_df[c].notna().any()
 
-LOCATION_STATS = [s for s in ["Mean", "Median", "Value"] if has(s)]
-SPREAD_STATS = [s for s in ["SD"] if has(s)]
-ALL_STATS = LOCATION_STATS + SPREAD_STATS
-print(final_res_df["Experiment"].nunique(), "experiments;", final_res_df["Model Settings"].nunique(), "model settings;", ALL_STATS)
 
-# log10 of |% screen error| (export stores ln; mean over epochs of ln / ln 10 = mean of log10)
-for _s in ALL_STATS:
-    final_res_df[f"{_s} log10 Percent Absolute Screen Error"] = final_res_df[f"{_s} log Percent Absolute Screen Error"] / np.log(10)
+def load(results=RESULTS, prompt=PROMPT, experiments=EXPERIMENTS):
+    """Load `final_res_df` for one prompt (optionally a subset of tasks) and set the data-dependent module names.
+
+    results: benchmark export, one folder per model (results/full/<model>/), all loaded and concatenated.
+    """
+    global RESULTS, PROMPT, EXPERIMENTS, final_res_df, LOCATION_STATS, SPREAD_STATS, ALL_STATS
+    global CENTRAL_STATS, ERROR_STATS, VALUE_GROUPS, KIND_ORDER, KIND_PALETTE, ERR_GROUPS, ERR_SETS
+    RESULTS, PROMPT, EXPERIMENTS = Path(results), prompt, experiments
+    df = load_results(RESULTS, "final_res_df")
+    df = df[df["Prompt"] == PROMPT].replace([np.inf, -np.inf], np.nan).reset_index(drop=True)
+    if EXPERIMENTS:
+        df = df[df["Experiment"].isin(EXPERIMENTS)].reset_index(drop=True)
+    assert len(df), f"No rows for PROMPT={PROMPT!r} in {RESULTS}"
+    # factorial design factors (older exports lack them; derive from the task registry)
+    if not set(FACTOR_COLS) <= set(df.columns):
+        f = pd.DataFrame([{"Experiment": e, **factors(get_spec(e))} for e in df["Experiment"].unique()])
+        df = df.drop(columns=[c for c in FACTOR_COLS if c in df]).merge(f, on="Experiment")
+    final_res_df = df
+
+    LOCATION_STATS = [s for s in ["Mean", "Median", "Value"] if has(s)]
+    SPREAD_STATS = [s for s in ["SD"] if has(s)]
+    ALL_STATS = LOCATION_STATS + SPREAD_STATS
+    # log10 of |% screen error| (export stores ln; mean over epochs of ln / ln 10 = mean of log10)
+    for s in ALL_STATS:
+        df[f"{s} log10 Percent Absolute Screen Error"] = df[f"{s} log Percent Absolute Screen Error"] / np.log(10)
+    CENTRAL_STATS = LOCATION_STATS
+    ERROR_STATS = SPREAD_STATS + [s for s in ["Q1", "Q3"] if has(s)]  # SD (bar/line/mean/point), Q1/Q3 (box/violin)
+    VALUE_GROUPS = {"central": CENTRAL_STATS, "error": ERROR_STATS}
+    KIND_ORDER = [k for k in ["bar", "line", "mean", "point", "box", "violin", "pie"] if k in set(df["Plot Kind"])]
+    KIND_PALETTE = dict(zip(KIND_ORDER, sns.color_palette("tab10", len(KIND_ORDER))))
+    ERR_GROUPS = {"location": LOCATION_STATS, **({"SD": SPREAD_STATS} if SPREAD_STATS else {})}
+    ERR_SETS = ERR_GROUPS  # same grouping, name used by the cost / metadata analyses
+    print(df["Experiment"].nunique(), "experiments;", df["Model Settings"].nunique(), "model settings;", ALL_STATS)
+    return df
+
 
 # ---------------------------------------------------------------- boxplot helpers
 # |% error| and |% screen error| side by side on log x-axes (zeros cannot be shown on a log axis and are dropped)
 ERR_METRICS = {"Percent Absolute Error": "|% error|", "Percent Absolute Screen Error": "|% screen error|"}
 ERR_XLIM = (1e-3, 1e3)
-CENTRAL_STATS = LOCATION_STATS
-ERROR_STATS = SPREAD_STATS + [s for s in ["Q1", "Q3"] if has(s)]  # SD (bar/line/mean/point), Q1/Q3 (box/violin)
-VALUE_GROUPS = {"central": CENTRAL_STATS, "error": ERROR_STATS}
-KIND_ORDER = [k for k in ["bar", "line", "mean", "point", "box", "violin", "pie"] if k in set(final_res_df["Plot Kind"])]
-KIND_PALETTE = dict(zip(KIND_ORDER, sns.color_palette("tab10", len(KIND_ORDER))))
 
 def style_err_ax(ax, xlabel):
     ax.set_xscale("log")
@@ -105,13 +133,14 @@ def style_err_ax(ax, xlabel):
         ax.axvline(v, color="k", lw=0.5, ls="--")
     ax.set_xlabel(xlabel)
 
-def box_panels(d, order, title, hue=None, hue_order=None, palette=None, strip=True, legend_kw=None, box_h=0.15):
+def box_panels(d, order, title, hue=None, hue_order=None, palette=None, strip=True, legend_kw=None,
+               box_h=0.06, row_pad=0.1, extra_h=1.0):
     """Two panels (|% error|, |% screen error|) of boxplots per Model Settings; d has columns named as ERR_METRICS.
 
-    Height scales with the number of boxes drawn (models x hue levels), `box_h` inches per box."""
+    Height = models x (row_pad + box_h x hue levels) + extra_h inches."""
     kw = dict(hue=hue, hue_order=hue_order, palette=palette) if hue else dict(color="lightgray")
     n_hue = len(hue_order) if hue else 1
-    fig, axs = plt.subplots(1, 2, figsize=(14, len(order) * (0.25 + box_h * n_hue) + 1.5), sharey=True)
+    fig, axs = plt.subplots(1, 2, figsize=(14, len(order) * (row_pad + box_h * n_hue) + extra_h), sharey=True)
     for ax, (m, label) in zip(axs, ERR_METRICS.items()):
         dm = d[d[m] > 0]
         sns.boxplot(data=dm, y="Model Settings", x=m, order=order, showfliers=False, whis=(5, 95), ax=ax,
@@ -141,7 +170,7 @@ def meta_box_by_experiment(stat, kind):
     order = d.groupby("Model Settings")["Percent Absolute Screen Error"].median().sort_values().index.tolist()
     exps = sorted(d["Experiment"].unique())
     box_panels(d, order, f"{stat}: {kind}", hue="Experiment", hue_order=exps, palette=sns.color_palette("husl", len(exps)),
-               strip=False, legend_kw=dict(fontsize=7, title=None), box_h=0.04)
+               strip=False, legend_kw=dict(fontsize=7, title=None), box_h=0.04, row_pad=0.25, extra_h=1.5)
 
 
 def pooled(stats_, extra=()):
@@ -182,7 +211,6 @@ CONTRASTS = {"Orientation": ("vertical", "horizontal"), "Error Bars": (False, Tr
              "Design": ("simple", "complex"), "Axis": ("linear", "log")}
 CONTRAST_LABELS = {f: f"{f}\n{c} vs {r}" for f, (r, c) in CONTRASTS.items()}
 DIFF_KINDS = {"absolute": "abs diff (% screen pts)", "relative": "rel diff (%)", "fold": "fold (×)"}
-ERR_GROUPS = {"location": LOCATION_STATS, **({"SD": SPREAD_STATS} if SPREAD_STATS else {})}
 ALL_MODELS = "all models"
 rng = np.random.default_rng(0)
 
@@ -282,9 +310,6 @@ def err_per_task(stats_list):
 def err_per_model(stats_list):
     cols = [f"{s} Percent Absolute Screen Error" for s in stats_list]
     return final_res_df.melt(id_vars=["Model Settings"], value_vars=cols).dropna(subset=["value"]).groupby("Model Settings")["value"].median()
-
-ERR_SETS = {"location": LOCATION_STATS, **({"SD": SPREAD_STATS} if SPREAD_STATS else {})}
-
 
 def model_level_table(cost_df, tok_df):
     """One row per model: total / per-task cost and tokens, and median error per ERR_SETS group (err_<name>)."""

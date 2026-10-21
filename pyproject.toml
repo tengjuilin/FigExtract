@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest", "jupyterlab", "ipykernel", "nbconvert", "adjusttext>=1.4.0"]
+dev = ["pytest", "jupyterlab", "ipykernel", "nbconvert", "adjusttext>=1.4.0", "ruff>=0.17.1"]
 
 [build-system]
 requires = ["hatchling"]
