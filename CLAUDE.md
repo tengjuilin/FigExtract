@@ -20,7 +20,10 @@ scientific figures, built on Inspect (https://inspect.aisi.org.uk/) with models 
 `scoring.py` (scorer, metrics, epoch reducer) · `classify.py` (success → accuracy/precision/recall/F1) · `tasks.py` (Inspect `@task figextract`) ·
 `budget.py` (pricing, ledger) · `run.py` (budget-guarded runner, phase `full` or ad-hoc `--tasks`) · `rescore.py` ·
 `export.py` (logs → parquet) · `power.py` (variance components → N/E). `notebooks/`: `data-analysis.ipynb`
-(set `TASK`), `meta-analysis.ipynb`. `configs/models.yaml` (dev models, cap), `configs/pricing.yaml` (generated).
+(set `TASK`), `meta_analysis/` (cross-task, split by topic for render speed: `01_error_boxplots` · `02_error_distributions` ·
+`03_tasks_and_factors` · `04_decimals` · `05_time_cost_tokens` · `06_model_metadata` · `07_success_classification`; each
+sets `RESULTS`/`PROMPT`/`EXPERIMENTS` then runs the shared setup and helpers with `%run -i meta_common.py`).
+`configs/models.yaml` (dev models, cap), `configs/pricing.yaml` (generated).
 
 ## Environment setup
 `uv venv` alone creates an EMPTY venv — always run `uv sync` afterwards (or just `uv run ...`, which syncs).
