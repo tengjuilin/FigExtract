@@ -2,7 +2,7 @@
 
 Each ground-truth value (one row of values_long, plus values never returned because the sample
 failed to parse or errored) is labelled:
-  TP  reported and successful (default: |% screen error| < 1 AND |% error| < 1)
+  TP  reported and successful (default: |% screen error| < 1; |% error| is only in the sensitivity grid)
   FP  reported but not successful
   FN  not reported (missing group, parse failure, sample error)
 There are no true negatives, so accuracy = TP / (TP + FP + FN) = success rate over all truth values;
@@ -21,8 +21,11 @@ from .style import STYLES
 
 SCREEN = "Percent Absolute Screen Error"
 PCT = "Percent Absolute Error"
-DEFAULT = {"screen": 1, "pct": 1, "how": "and"}  # screen: % of axis span (log axes: % of decades); pct: % of truth
-DEFAULT_CRITERION = "screen<1 AND pct<1"  # its name in criteria()
+# screen: % of axis span (log axes: % of decades); pct: % of truth. Screen error alone: with truth < axis span
+# (linear 0-100, pie 100 pp) |% error| > |% screen error| always, so "screen<1 AND pct<1" == "pct<1", which
+# mostly rewards large truth values; on log axes 1 % of 4 decades is already relative (about +-10 %).
+DEFAULT = {"screen": 1, "pct": None, "how": "and"}
+DEFAULT_CRITERION = "screen<1"  # its name in criteria()
 SENS_THRS = (0.1, 0.25, 0.5, 1, 2, 5)
 # columns identifying one model call (sample); present in both values_long and samples
 # stat groups analysed separately; "all" pools every stat

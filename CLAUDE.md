@@ -106,7 +106,9 @@ uv run inspect view --log-dir logs                             # browse transcri
   (same seeds → paired with baseline). Use `generate --style X`, `run --style X --image-detail ...`; export has
   `Style`/`Image Detail` columns. Sorting relabels groups so means are monotone along A, B, C...
 
-- **Success classification** (`classify.py`, both notebooks): success = |% screen error| < 1 % AND |% error| < 1 % (`classify.DEFAULT`, user decision).
+- **Success classification** (`classify.py`, both notebooks): success = |% screen error| < 1 % alone (`classify.DEFAULT`, user decision; replaced
+  "screen < 1 AND % error < 1", which reduced to % error < 1 because truth < axis span makes |% error| > |% screen error|,
+  so it rewarded large true values and over-penalised log axes). |% error| stays in the sensitivity grid only.
   Per truth value: TP = reported & success, FP = reported & not, FN = missing (incl. unparsed/errored samples, counted
   from `samples`). No TN → Accuracy = TP/(TP+FP+FN). Recall ≈ 1 (coverage ~100 %), so accuracy ≈ precision.
   Sensitivity grid: thresholds {0.1, 0.25, 0.5, 1, 2, 5} % for screen alone, % error alone, and screen × % error with AND / OR.

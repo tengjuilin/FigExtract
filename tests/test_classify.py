@@ -80,12 +80,20 @@ def test_success_rules():
     from figextract.classify import PCT, SCREEN, success
 
     v = pd.DataFrame({SCREEN: [0.5, 0.5, 2.0, np.nan, 1.0], PCT: [0.5, 2.0, 0.5, 0.1, 0.5]})
-    assert success(v).tolist() == [True, False, False, False, False]  # strict "<", NaN fails
-    assert success(v, how="or").tolist() == [True, True, True, True, True]
-    assert success(v, screen=None).tolist() == [True, False, True, True, True]
+    assert success(v).tolist() == [True, True, False, False, False]  # default: screen < 1 alone; strict "<", NaN fails
+    assert success(v, pct=1).tolist() == [True, False, False, False, False]
+    assert success(v, pct=1, how="or").tolist() == [True, True, True, True, True]
+    assert success(v, screen=None, pct=1).tolist() == [True, False, True, True, True]
     import pytest
 
     with pytest.raises(ValueError):
         success(v, screen=None, pct=None)
     with pytest.raises(ValueError):
         success(v, how="xor")
+
+
+def test_default_criterion_in_grid():
+    from figextract.classify import DEFAULT, DEFAULT_CRITERION, criteria
+
+    c = {g["Criterion"]: g for g in criteria()}[DEFAULT_CRITERION]
+    assert (c["screen"], c["pct"], c["how"]) == (DEFAULT["screen"], DEFAULT["pct"], DEFAULT["how"])
