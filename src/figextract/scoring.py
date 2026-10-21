@@ -32,9 +32,10 @@ from .specs import TaskSpec, get_spec
 
 def value_errors(pred: pd.DataFrame, truth: pd.DataFrame, spec: TaskSpec) -> pd.DataFrame:
     """Long table: one row per (group, stat) in truth, with pred NaN when missing."""
-    truth = truth.copy()
+    truth, pred = truth.copy(), pred.copy()
     for c in spec.group_columns:
         truth[c] = truth[c].map(normalize_label)
+        pred[c] = pred[c].map(normalize_label)
     merged = truth.merge(pred, on=spec.group_columns, how="left", suffixes=(" Ground Truth", " Annotated"))
     rows = []
     for _, r in merged.iterrows():

@@ -137,8 +137,9 @@ def add_derived(long: pd.DataFrame) -> pd.DataFrame:
     with np.errstate(divide="ignore"):
         d["log Percent Absolute Error"] = np.log(d["Percent Absolute Error"])
         d["log Percent Absolute Screen Error"] = np.log(d["Percent Absolute Screen Error"])
-    d["Ground Truth Decimals"] = d["Ground Truth"].round(4) - np.floor(d["Ground Truth"])
-    d["Annotated Decimals"] = d["Annotated"].round(4) - np.floor(d["Annotated"])
+    for c in ("Ground Truth", "Annotated"):  # floor of the ROUNDED value: 2.99999 -> 0.0, not 1.0
+        r = d[c].round(4)
+        d[f"{c} Decimals"] = r - np.floor(r)
     return d
 
 

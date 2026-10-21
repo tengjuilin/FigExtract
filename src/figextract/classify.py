@@ -16,6 +16,9 @@ import itertools
 import numpy as np
 import pandas as pd
 
+from .specs import TASKS
+from .style import STYLES
+
 SCREEN = "Percent Absolute Screen Error"
 PCT = "Percent Absolute Error"
 DEFAULT = {"screen": 1, "pct": 1, "how": "and"}  # screen: % of axis span (log axes: % of decades); pct: % of truth
@@ -46,14 +49,30 @@ def success(values: pd.DataFrame | dict, screen: float | None = DEFAULT["screen"
     return np.logical_and.reduce(conds) if how == "and" else np.logical_or.reduce(conds)
 
 
+def _expected(got: pd.DataFrame, samples: pd.DataFrame, stats) -> pd.DataFrame:
+    """Expected values per (Experiment, Style, Stat): groups x hue levels of the (styled) task spec for known
+    tasks, so a task where every sample failed still counts its values as FN; else the max seen in any sample."""
+    obs = got.groupby(["Experiment", "Style", "Stat"])["got"].max().rename("expected").reset_index()
+    rows, known = [], set()
+    for e, s in samples[["Experiment", "Style"]].drop_duplicates().itertuples(index=False):
+        if e in TASKS and s in STYLES:
+            spec = STYLES[s].apply(TASKS[e])
+            known.add((e, s))
+            rows += [{"Experiment": e, "Style": s, "Stat": st, "expected": spec.n_x1 * spec.n_x2}
+                     for st in spec.stats if st in stats]
+    obs = obs[[k not in known for k in zip(obs["Experiment"], obs["Style"])]]
+    return pd.concat([pd.DataFrame(rows, columns=obs.columns), obs], ignore_index=True)
+
+
 def unreturned(values: pd.DataFrame, samples: pd.DataFrame) -> pd.DataFrame:
     """Truth values with no row in `values` (failed/errored samples), one row per (sample, Stat) with count `n`.
 
-    The expected number of values per (Experiment, Style, Stat) is the max seen in any sample.
+    The expected number of values per (Experiment, Style, Stat) comes from the task spec (stats limited to those
+    present in `values`); for unknown tasks it is the max seen in any sample.
     """
     keys = [k for k in SAMPLE_KEYS if k in values.columns and k in samples.columns]
     got = values.groupby(keys + ["Stat"], dropna=False).size().rename("got").reset_index()
-    exp = (got.groupby(["Experiment", "Style", "Stat"])["got"].max().rename("expected").reset_index())
+    exp = _expected(got, samples, set(values["Stat"]))
     full = samples.merge(exp, on=["Experiment", "Style"], how="inner")
     full = full.merge(got, on=keys + ["Stat"], how="left")
     full["n"] = full["expected"] - full["got"].fillna(0)

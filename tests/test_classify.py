@@ -48,3 +48,44 @@ def test_group_columns_kept_without_unreturned_values():
     for by in (["Model Settings"], ["Model Settings", "Stat"]):
         r = confusion(values, None, by)
         assert list(r.columns[: len(by)]) == by and r["N"].sum() == 3
+
+
+def test_task_where_every_sample_failed_still_counts_fn():
+    """Expected values come from the task spec, not from samples that happened to parse."""
+    from figextract.classify import unreturned
+
+    base = {"Model Settings": "m", "Prompt": "p", "Style": "baseline", "Image Detail": "high", "Iteration ID": 0}
+    values = pd.DataFrame([{**base, "Experiment": "barplot_vertical", "Image ID": 0, "Stat": "Mean", "Annotated": 1.0}
+                           for _ in range(10)])
+    samples = pd.DataFrame([{**base, "Experiment": e, "Image ID": 0} for e in ("barplot_vertical", "lineplot_vertical")])
+    m = unreturned(values, samples)  # lineplot_vertical: no sample parsed, so no rows to infer the count from
+    assert m[["Experiment", "Stat", "n"]].values.tolist() == [["lineplot_vertical", "Mean", 10]]
+    # stats are limited to those present in values (a Mean-only analysis adds no SD FNs)
+    samples = pd.DataFrame([{**base, "Experiment": "barplot_vertical_error", "Image ID": 0}])
+    assert unreturned(values.assign(Experiment="barplot_vertical_error"), samples).empty
+
+
+def test_styled_task_expected_counts():
+    from figextract.classify import unreturned
+
+    base = {"Model Settings": "m", "Prompt": "p", "Image Detail": "high", "Iteration ID": 0, "Image ID": 0,
+            "Experiment": "barplot_vertical_error_complex", "Stat": "Mean"}
+    values = pd.DataFrame([{**base, "Style": "baseline", "Annotated": 1.0}])
+    samples = pd.DataFrame([{k: v for k, v in base.items() if k != "Stat"} | {"Style": s} for s in ("baseline", "hue_2")])
+    m = unreturned(values, samples).set_index("Style")["n"]
+    assert m.to_dict() == {"baseline": 3 * 3 - 1, "hue_2": 3 * 2}
+
+
+def test_success_rules():
+    from figextract.classify import PCT, SCREEN, success
+
+    v = pd.DataFrame({SCREEN: [0.5, 0.5, 2.0, np.nan, 1.0], PCT: [0.5, 2.0, 0.5, 0.1, 0.5]})
+    assert success(v).tolist() == [True, False, False, False, False]  # strict "<", NaN fails
+    assert success(v, how="or").tolist() == [True, True, True, True, True]
+    assert success(v, screen=None).tolist() == [True, False, True, True, True]
+    import pytest
+
+    with pytest.raises(ValueError):
+        success(v, screen=None, pct=None)
+    with pytest.raises(ValueError):
+        success(v, how="xor")

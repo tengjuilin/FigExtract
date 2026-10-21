@@ -50,12 +50,25 @@ def normalize_label(x: object) -> str:
     return s.upper()
 
 
+NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+
+
 def to_number(x: object) -> float:
     if isinstance(x, (int, float, np.number)):
         return float(x)
     s = str(x).strip().replace("−", "-").replace(",", "")
-    m = re.search(r"[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?", s)
+    # "1.5 × 10^-2", "1.5x10**-2", "1.5·10⁻²": the mantissa alone would be off by orders of magnitude
+    m = re.search(rf"({NUMBER})\s*[×xX*·]\s*10\s*(?:\^|\*\*)?\s*([-+]?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)", s)
+    if m:
+        return float(m.group(1)) * 10.0 ** int(m.group(2).translate(SUPERSCRIPT))
+    m = re.search(NUMBER, s)
     return float(m.group(0)) if m else np.nan
+
+
+def _is_number(x: object) -> bool:
+    """True if a cell is a plain number (used to spot a data row read as the header)."""
+    return re.fullmatch(rf"\s*{NUMBER}\s*%?\s*", str(x).replace("−", "-")) is not None
 
 
 def _is_header(line: str, spec: TaskSpec) -> bool:
@@ -123,6 +136,15 @@ def parse_completion(text: str, spec: TaskSpec) -> ParseResult:
     df.columns = [str(c).strip() for c in df.columns]
     mapping, notes = _map_columns(list(df.columns), spec)
 
+    # headerless CSV: the first data row was read as the header. It would be dropped, and in complex designs
+    # a hue label "X" would match the "Group X" synonym and swap the label columns. A header has no numbers.
+    n_groups = len(spec.group_columns)
+    if len(df.columns) == len(spec.columns) and all(_is_number(c) for c in df.columns[n_groups:]):
+        df = pd.read_csv(io.StringIO(csv_text), skipinitialspace=True, dtype=str, header=None,
+                         names=spec.columns)
+        mapping = {c: c for c in spec.columns}
+        notes.append("headerless CSV; positional column mapping")
+
     # explicit error-bar endpoints -> SD = half the bar length
     if "SD" in spec.stats and "SD" not in mapping.values():
         lo = next((c for c in df.columns if _norm(c) in LOWER), None)
@@ -132,9 +154,12 @@ def parse_completion(text: str, spec: TaskSpec) -> ParseResult:
             mapping["__SD"] = "SD"
             notes.append("SD derived from explicit lower/upper columns")
 
-    # positional fallback when names are unrecognized but the column count matches
-    if set(spec.columns) - set(mapping.values()) and len(df.columns) == len(spec.columns):
-        mapping = dict(zip(df.columns, spec.columns))
+    # positional fallback for the unrecognized columns when their count matches the unfilled targets;
+    # recognized names keep their mapping, and endpoint columns are never taken as a statistic
+    todo = [c for c in spec.columns if c not in mapping.values()]
+    rest = [c for c in df.columns if c not in mapping and not c.startswith("__")]
+    if todo and len(rest) == len(todo) and not any(_norm(c) in LOWER | UPPER for c in rest):
+        mapping.update(zip(rest, todo))
         notes.append("positional column mapping")
 
     missing = [c for c in spec.group_columns + spec.stats[:1] if c not in mapping.values()]
