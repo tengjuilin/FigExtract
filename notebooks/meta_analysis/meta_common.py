@@ -116,9 +116,10 @@ def load(results=RESULTS, prompt=PROMPT, experiments=EXPERIMENTS):
     LOCATION_STATS = [s for s in ["Mean", "Median", "Value"] if has(s)]
     SPREAD_STATS = [s for s in ["SD"] if has(s)]
     ALL_STATS = LOCATION_STATS + SPREAD_STATS
-    # log10 of |% screen error| (export stores ln; mean over epochs of ln / ln 10 = mean of log10)
+    # log10 of |% screen error| and |% error| (export stores ln; mean over epochs of ln / ln 10 = mean of log10)
     for s in ALL_STATS:
-        df[f"{s} log10 Percent Absolute Screen Error"] = df[f"{s} log Percent Absolute Screen Error"] / np.log(10)
+        for m in ("Percent Absolute Screen Error", "Percent Absolute Error"):
+            df[f"{s} log10 {m}"] = df[f"{s} log {m}"] / np.log(10)
     CENTRAL_STATS = LOCATION_STATS
     QUARTILE_STATS = [s for s in ["Q1", "Q3"] if has(s)]
     ERROR_STATS = SPREAD_STATS + QUARTILE_STATS  # SD (bar/line/mean/point), Q1/Q3 (box/violin)
