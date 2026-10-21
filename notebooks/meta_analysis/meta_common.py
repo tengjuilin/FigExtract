@@ -139,8 +139,7 @@ ERR_XLIM = (1e-3, 1e3)
 def style_err_ax(ax, xlabel):
     ax.set_xscale("log")
     ax.set_xlim(*ERR_XLIM)
-    for v in (0.25, 1):
-        ax.axvline(v, color="k", lw=0.5, ls="--")
+    ax.axvline(1, color="k", lw=0.5, ls="--")  # 1 % error
     ax.set_xlabel(xlabel)
 
 def quantile_boxplot(ax, d, x, order, hue=None, hue_order=None, palette=None, color="lightgray", whis=(5, 95),
