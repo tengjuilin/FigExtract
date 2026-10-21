@@ -275,8 +275,11 @@ def per_model_sample(d, n=4000, seed=0):
     return d.sample(frac=1, random_state=seed).groupby("Model Settings").head(n)
 
 def model_grid(n, ncols=5, size=3.2, **kw):
+    """Grid of n square panels (one per model), unused panels hidden."""
     nrows = int(np.ceil(n / ncols))
     fig, axs = plt.subplots(nrows, ncols, figsize=(size * ncols, size * nrows), squeeze=False, **kw)
+    for ax in axs.flat[:n]:
+        ax.set_box_aspect(1)
     for ax in axs.flat[n:]:
         ax.axis("off")
     return fig, list(axs.flat)  # list: indexing a flatiter moves its iteration position
