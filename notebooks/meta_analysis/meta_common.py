@@ -136,11 +136,12 @@ def load(results=RESULTS, prompt=PROMPT, experiments=EXPERIMENTS):
 # |% error| and |% screen error| side by side on log x-axes (zeros cannot be shown on a log axis and are dropped)
 ERR_METRICS = {"Percent Absolute Error": "|% error|", "Percent Absolute Screen Error": "|% screen error|"}
 ERR_XLIM = (1e-3, 1e3)
+AXIS_PALETTE = {"linear": "C0", "log": "C1"}  # axis type colours, used by every notebook
 
 def style_err_ax(ax, xlabel):
     ax.set_xscale("log")
     ax.set_xlim(*ERR_XLIM)
-    ax.axvline(1, color="k", lw=0.5, ls="--")  # 1 % error
+    ax.axvline(1, color="k", lw=0.5, ls="--", zorder=0)  # 1 % error
     ax.set_xlabel(xlabel)
 
 def quantile_boxplot(ax, d, x, order, hue=None, hue_order=None, palette=None, color="lightgray", whis=(5, 95),
