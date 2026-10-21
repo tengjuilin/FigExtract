@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from matplotlib.collections import LineCollection, PolyCollection
+from matplotlib.colors import to_rgba
 from matplotlib.patches import Patch
 from scipy import stats
 
@@ -74,6 +75,7 @@ SPREAD_STATS: list[str] = globals().get("SPREAD_STATS", [])
 ALL_STATS: list[str] = globals().get("ALL_STATS", [])
 CENTRAL_STATS: list[str] = globals().get("CENTRAL_STATS", [])
 ERROR_STATS: list[str] = globals().get("ERROR_STATS", [])
+QUARTILE_STATS: list[str] = globals().get("QUARTILE_STATS", [])
 VALUE_GROUPS: dict[str, list[str]] = globals().get("VALUE_GROUPS", {})
 KIND_ORDER: list[str] = globals().get("KIND_ORDER", [])
 KIND_PALETTE: dict = globals().get("KIND_PALETTE", {})
@@ -98,7 +100,7 @@ def load(results=RESULTS, prompt=PROMPT, experiments=EXPERIMENTS):
     results: benchmark export, one folder per model (results/full/<model>/), all loaded and concatenated.
     """
     global RESULTS, PROMPT, EXPERIMENTS, final_res_df, LOCATION_STATS, SPREAD_STATS, ALL_STATS
-    global CENTRAL_STATS, ERROR_STATS, VALUE_GROUPS, KIND_ORDER, KIND_PALETTE, ERR_GROUPS, ERR_SETS
+    global CENTRAL_STATS, ERROR_STATS, QUARTILE_STATS, VALUE_GROUPS, KIND_ORDER, KIND_PALETTE, ERR_GROUPS, ERR_SETS
     RESULTS, PROMPT, EXPERIMENTS = Path(results), prompt, experiments
     df = load_results(RESULTS, "final_res_df")
     df = df[df["Prompt"] == PROMPT].replace([np.inf, -np.inf], np.nan).reset_index(drop=True)
@@ -118,7 +120,8 @@ def load(results=RESULTS, prompt=PROMPT, experiments=EXPERIMENTS):
     for s in ALL_STATS:
         df[f"{s} log10 Percent Absolute Screen Error"] = df[f"{s} log Percent Absolute Screen Error"] / np.log(10)
     CENTRAL_STATS = LOCATION_STATS
-    ERROR_STATS = SPREAD_STATS + [s for s in ["Q1", "Q3"] if has(s)]  # SD (bar/line/mean/point), Q1/Q3 (box/violin)
+    QUARTILE_STATS = [s for s in ["Q1", "Q3"] if has(s)]
+    ERROR_STATS = SPREAD_STATS + QUARTILE_STATS  # SD (bar/line/mean/point), Q1/Q3 (box/violin)
     VALUE_GROUPS = {"central": CENTRAL_STATS, "error": ERROR_STATS}
     KIND_ORDER = present(["bar", "line", "mean", "point", "box", "violin", "pie"], df["Plot Kind"])
     KIND_PALETTE = dict(zip(KIND_ORDER, sns.color_palette("tab10", len(KIND_ORDER))))
@@ -141,17 +144,18 @@ def style_err_ax(ax, xlabel):
     ax.set_xlabel(xlabel)
 
 def quantile_boxplot(ax, d, x, order, hue=None, hue_order=None, palette=None, color="lightgray", whis=(5, 95),
-                     width=0.8):
+                     width=0.8, alpha=0.5):
     """Horizontal boxes of `x` per Model Settings (rows in `order`, first at the top), dodged by `hue`.
 
     Same layout as sns.boxplot(showfliers=False, whis=whis), so a dodged sns.stripplot lines up on top. The quantiles
     come from one groupby and each hue level is drawn as one PolyCollection (boxes) + one LineCollection (whiskers,
-    caps, medians) instead of ~6 artists per box: much faster with hundreds of boxes.
+    caps, medians) instead of ~6 artists per box: much faster with hundreds of boxes. alpha = box fill opacity.
     """
     keys = ["Model Settings", hue] if hue else ["Model Settings"]
     q = d.groupby(keys, observed=True)[x].quantile([whis[0] / 100, 0.25, 0.5, 0.75, whis[1] / 100]).unstack()
     levels = hue_order if hue else [None]
     colors = palette if isinstance(palette, dict) else dict(zip(levels, palette or [color] * len(levels)))
+    colors = {lv: to_rgba(c, alpha) for lv, c in colors.items()}
     w = width / len(levels)
     h = 0.8 * w  # box height
     for j, level in enumerate(levels):
