@@ -9,7 +9,8 @@ Usage (first cell of each notebook):
 `load` reads the benchmark export and sets the module-level data state (`final_res_df`, stat lists, plot-kind order,
 error groups) that the helpers use. Importing the module applies the plot style. The state survives `%autoreload`
 (a reload re-executes this file in the same module dict, and the state is read back from it).
-Defines: `load`; boxplot helpers (`box_panels`, `meta_box`, `meta_box_by_experiment`, `pooled`, `meta_box_pooled`);
+Defines: `load`; boxplot helpers (`box_panels`, `meta_box`, `meta_box_by_experiment`, `pooled`, `meta_box_pooled`,
+`stat_groups`, `screen_error_pools`, `group_box`, `model_scatter`, `pooled_summary`);
 per-model grid helpers; `factor_contrasts()`; `load_usage()`, `err_per_task`, `err_per_model`, `model_level_table()`.
 """
 import os
@@ -246,6 +247,110 @@ def meta_box_pooled(stats_, title, by_kind=True):
     box_panels(d, order, f"{title} ({', '.join(stats_)})", **({"hue": "Plot Kind", "hue_order": kinds, "palette": KIND_PALETTE} if by_kind
                                                             else {}))
     return d.groupby("Model Settings")[list(ERR_METRICS)].quantile([0.5, 0.95]).unstack().loc[order]
+
+# stat groups as in the pooled boxplots (error = SD + Q1/Q3) and their strip-point colours
+GROUP_COLORS = {"all": "k", "central": "C0", "error": "C1"}
+
+def stat_groups():
+    return {"all": CENTRAL_STATS + ERROR_STATS, "central": CENTRAL_STATS, "error": ERROR_STATS}
+
+def screen_error_pools(metric="Percent Absolute Screen Error"):
+    """{group: pooled long table, zeros dropped (log axis)} and per-model medians (columns all / central / error)."""
+    data = {g: pooled(s) for g, s in stat_groups().items()}
+    data = {g: d[d[metric] > 0] for g, d in data.items()}
+    med = pd.DataFrame({g: d.groupby("Model Settings")[metric].median() for g, d in data.items()}).sort_values("all")
+    return data, med
+
+def group_box(ax, d, x, order, group, values=None, fmt="{:.3f}", side="right", label_size=10):
+    """Boxes (5-95 % whiskers) + strip points of `x` per Model Settings in the stat group's colour; square panel.
+    values: per-model numbers written at the `side` ("right" / "left") edge of each row, where the axis is empty."""
+    quantile_boxplot(ax, d, x, order)
+    sns.stripplot(data=d.sample(min(len(d), 20000), random_state=0), y="Model Settings", x=x, order=order,
+                  color=GROUP_COLORS[group], alpha=0.15, size=2, legend=False, ax=ax)
+    ax.set_box_aspect(1)
+    if values is not None:
+        xpos, ha = (0.98, "right") if side == "right" else (0.02, "left")
+        for y, v in enumerate(values.loc[order]):
+            ax.text(xpos, y, fmt.format(v), transform=ax.get_yaxis_transform(), ha=ha, va="center", fontsize=label_size,
+                    bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.5}, zorder=4)  # readable over whiskers
+    ax.set_title(f"{group.capitalize()} ({', '.join(stat_groups()[group])})")
+
+def model_scatter(ax, x, y, xlabel, ylabel, title, parity=True, label_size=8, lim=None):
+    """Log-log scatter of one point per model setting (x, y: Series indexed by Model Settings), labelled with short
+    model names; `parity` draws y = x on square limits (`lim`, default data range x/÷ 1.5). Spearman rho goes in the
+    title. Call once the layout is fixed."""
+    ax.scatter(x, y, color="k", s=20, alpha=0.7, zorder=3)
+    ax.set(xscale="log", yscale="log", xlabel=xlabel, ylabel=ylabel)
+    if parity:
+        lo, hi = lim or (min(x.min(), y.min()) / 1.5, max(x.max(), y.max()) * 1.5)
+        ax.plot([lo, hi], [lo, hi], "k--", lw=0.5, zorder=0)
+        ax.set(xlim=(lo, hi), ylim=(lo, hi), aspect="equal")
+    else:
+        ax.set_box_aspect(1)
+    ax.set_title(f"{title} (Spearman ρ = {stats.spearmanr(x, y).statistic:.2f})")
+    short = [n.split("/")[-1].replace(" (minimal)", "") for n in x.index]
+    _place_labels(ax, x.values, y.values, short, label_size)
+
+def _place_labels(ax, x, y, names, size, pad=0.03):
+    """Label points without overlaps: each label goes beside its point (right or left, inside the axes) at the nearest
+    height, above or below, where it hits no placed label (and, within 1.5 lines, no point); a gray leader line marks any moved
+    label. Labels are placed top-down. Works in axes fractions, so call after the limits and aspect are final."""
+    ax.autoscale_view()
+    ax.apply_aspect()
+    to_axes = ax.transData + ax.transAxes.inverted()
+    pts = to_axes.transform(np.c_[x, y])
+    box = ax.get_position()
+    w_in, h_in = box.width * ax.figure.get_figwidth(), box.height * ax.figure.get_figheight()
+    line = 1.25 * size / 72 / h_in  # label height, axes fraction
+    r = 0.6 * line  # point marker half-width, axes fraction
+    obstacles = [(px - r, px + r, py) for px, py in pts]
+    placed = []  # (x0, x1, y) of placed labels
+    clear = lambda x0, x1, ty, boxes: all(not (a < x1 and x0 < b and abs(ty - c) < line) for a, b, c in boxes)
+    for i in np.argsort(-pts[:, 1]):
+        px, py = pts[i]
+        tw = 0.55 * size * len(names[i]) / 72 / w_in  # approximate text width, axes fraction
+        sides = [x0 for x0 in (px + pad, px - pad - tw) if 0.01 < x0 and x0 + tw < 0.99] or [px + pad]
+        # candidates by distance: same height first, then half-line steps up / down, right side before left.
+        # Pass 1 avoids points and labels within 1.5 lines; pass 2 avoids only labels (may cover a point)
+        steps = [0] + [s_ * k * line / 2 for k in range(1, 200) for s_ in (1, -1)]
+        x0, ty = sides[0], py
+        for boxes, n in ((obstacles + placed, 7), (placed, len(steps))):
+            hit = next(((x0_, py + d) for d in steps[:n] for x0_ in sides
+                        if 0.02 < py + d < 0.98 and clear(x0_, x0_ + tw, py + d, boxes)), None)
+            if hit:
+                x0, ty = hit
+                break
+        placed.append((x0, x0 + tw, ty))
+        ax.text(x0, ty, names[i], transform=ax.transAxes, fontsize=size, va="center")
+        if abs(ty - py) > 0.3 * line:
+            ax.plot([px, x0 + (0 if x0 > px else tw)], [py, ty], transform=ax.transAxes, color="gray", lw=0.5,
+                    alpha=0.7, zorder=1)
+
+def pooled_summary(pdf=None, metric="Percent Absolute Screen Error"):
+    """1 x 4 summary of `metric` per Model Settings: boxes for (a) all values, (b) central, (c) error (shared y, rows
+    in median order of all), and (d) parity scatter of each model's median error-value vs central-value `metric`.
+    Saves to `pdf` if given; returns the per-model medians (columns all / central / error)."""
+    data, med = screen_error_pools(metric)
+    order = med.index.tolist()
+    label = ERR_METRICS[metric]
+    # (a-c) packed tightly; an empty spacer column leaves room for the y label of (d)
+    fig = plt.figure(figsize=(17, 4.5))
+    gs = fig.add_gridspec(1, 5, width_ratios=[1, 1, 1, 0.2, 1], wspace=0.14, left=0, right=1, bottom=0, top=1)
+    axs = [fig.add_subplot(gs[0, j]) for j in (0, 1, 2, 4)]
+    for i, (ax, (g, d)) in enumerate(zip(axs, data.items())):
+        group_box(ax, d, metric, order, g, med[g])
+        style_err_ax(ax, label)
+        if i:
+            ax.sharey(axs[0])
+            ax.tick_params(labelleft=False)
+            ax.set_ylabel("")
+    model_scatter(axs[3], med["central"], med["error"], f"Median {label}, central", f"Median {label}, error",
+                  "Error vs central")
+    if pdf:
+        Path(pdf).parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(pdf, bbox_inches="tight")
+    plt.show()
+    return med
 
 
 # ---------------------------------------------------------------- per-model grids
