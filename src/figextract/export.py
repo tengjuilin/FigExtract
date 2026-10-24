@@ -28,6 +28,7 @@ Cache hits (cache_hit=True) have no real latency and should be excluded from tim
 from __future__ import annotations
 
 import argparse
+import functools
 import shutil
 from pathlib import Path
 
@@ -76,6 +77,27 @@ def _tokens(usage) -> dict:
     }
 
 
+@functools.cache
+def _pricing() -> dict:
+    from .budget import load_pricing
+
+    return load_pricing()
+
+
+def _cost(model: str, usage) -> float | None:
+    """Logged cost, else priced from tokens with configs/pricing.yaml (runs whose model was not priced at run time)."""
+    if usage is None:
+        return None
+    if usage.total_cost is not None:
+        return usage.total_cost
+    p = _pricing().get(model)
+    if p is None:
+        return None
+    cached = usage.input_tokens_cache_read or 0
+    return ((usage.input_tokens - cached) * p["input"] + cached * p.get("input_cache_read", p["input"])
+            + usage.output_tokens * p["output"]) / 1e6
+
+
 def _log_rows(path) -> tuple[list[dict], list[dict]]:
     log = read_eval_log(path)
     if log.status != "success" and not log.samples:
@@ -111,7 +133,7 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
                 "error": str(s.error.message) if s.error else None,
                 **_tokens(usage),
                 "reasoning_tokens": usage.reasoning_tokens if usage else None,
-                "cost": usage.total_cost if usage else None,
+                "cost": _cost(log.eval.model, usage),
                 **_timing(s, usage.output_tokens if usage else None),
                 "answer": s.output.completion if s.output else None,
                 "explanation": sc.explanation if sc else None,

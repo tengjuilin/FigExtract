@@ -37,9 +37,15 @@ def load_config() -> dict:
 def fetch_pricing(model_ids: list[str]) -> dict:
     data = requests.get("https://openrouter.ai/api/v1/models", timeout=30).json()["data"]
     by_id = {m["id"]: m["pricing"] for m in data}
+    old = yaml.safe_load(PRICING.read_text()) if PRICING.exists() else {}
     out = {}
     for mid in model_ids:
-        p = by_id[mid.removeprefix("openrouter/")]
+        p = by_id.get(mid.removeprefix("openrouter/"))
+        if p is None:  # delisted on OpenRouter: keep the last known price (old logs still need it)
+            if mid not in old:
+                raise KeyError(f"{mid} is not listed on OpenRouter")
+            out[mid] = old[mid]
+            continue
         out[mid] = {
             "input": float(p["prompt"]) * 1e6,
             "output": float(p["completion"]) * 1e6,
