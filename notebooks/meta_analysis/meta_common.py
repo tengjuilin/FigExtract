@@ -98,11 +98,13 @@ def has(stat, metric="Percent Absolute Screen Error"):
 def load(results=RESULTS, prompt=PROMPT, experiments=EXPERIMENTS):
     """Load `final_res_df` for one prompt (optionally a subset of tasks) and set the data-dependent module names.
 
-    results: benchmark export, one folder per model (results/full/<model>/), all loaded and concatenated.
+    results: benchmark export, one folder per model setting (results/full/<model>@<effort>/), all loaded and
+    concatenated; a list of roots (e.g. [results/full, results/reasoning]) is concatenated too.
     """
     global RESULTS, PROMPT, EXPERIMENTS, final_res_df, LOCATION_STATS, SPREAD_STATS, ALL_STATS
     global CENTRAL_STATS, ERROR_STATS, QUARTILE_STATS, VALUE_GROUPS, KIND_ORDER, KIND_PALETTE, ERR_GROUPS, ERR_SETS
-    RESULTS, PROMPT, EXPERIMENTS = Path(results), prompt, experiments
+    RESULTS = Path(results) if isinstance(results, (str, Path)) else [Path(r) for r in results]
+    PROMPT, EXPERIMENTS = prompt, experiments
     df = load_results(RESULTS, "final_res_df")
     df = df[df["Prompt"] == PROMPT].replace([np.inf, -np.inf], np.nan).reset_index(drop=True)
     if EXPERIMENTS:

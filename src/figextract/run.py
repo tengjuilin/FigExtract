@@ -2,10 +2,12 @@
 
     uv run python -m figextract.run --phase full          # print estimate only
     uv run python -m figextract.run --phase full --yes    # run it
+    uv run python -m figextract.run --phase full --models openrouter/anthropic/claude-haiku-5.5 --reasoning high --log-dir reasoning --yes
     uv run python -m figextract.run --tasks barplot_vertical --n-figures 5 --models openrouter/google/gemini-3.8-flash --yes
 
 Phases:
-  full  benchmark  all 129 factorial tasks × 25 figs × 1 epoch (logs/full/<model>/)
+  full  benchmark  all 129 factorial tasks × 25 figs × 1 epoch (logs/full/<model>@<effort>/; with
+        --log-dir X, e.g. a reasoning sensitivity study, logs/X/<model>@<effort>/)
 Without --phase, --tasks (or `--tasks all`) runs ad hoc into logs/adhoc.
 """
 
@@ -111,7 +113,7 @@ def main() -> None:
 
     cfg = budget.load_config()
     models = [m for m in cfg["models"] if not args.models or m["id"] in args.models]
-    models += [{"id": m, "reasoning_effort": "none"} for m in (args.models or []) if m not in [x["id"] for x in models]]
+    models += [{"id": m, "reasoning_effort": "minimal"} for m in (args.models or []) if m not in [x["id"] for x in models]]
     pricing = budget.load_pricing()
     if any(m["id"] not in pricing for m in models):
         pricing = budget.fetch_pricing(sorted({m["id"] for m in models} | set(pricing)))
@@ -141,7 +143,7 @@ def main() -> None:
     if args.report_every:
         _register_progress_hook(len(task_objs), args.report_every)
     log_dir = budget.LOG_DIR / (args.log_dir or args.phase or "adhoc")
-    inspect_eval(
+    logs = inspect_eval(
         task_objs,
         log_dir=str(log_dir),
         max_tasks=args.max_tasks or len(task_objs),
@@ -149,10 +151,11 @@ def main() -> None:
         tags=[args.phase or "adhoc"],
         display="plain",
     )
-    if args.phase == "full":  # benchmark layout: logs/full/<model>/ (export reads logs recursively)
+    if args.phase == "full":  # benchmark layout: <log_dir>/<model>@<effort>/ (export reads logs recursively)
         from .export import organize_logs
 
-        organize_logs(log_dir)
+        # only this run's logs: a concurrent run may still be writing its own into the same log_dir
+        organize_logs(log_dir, paths=[lg.location for lg in logs])
     print(f"spent so far: ${budget.spent():.3f}")
     if capped and budget.spent() > cap:
         sys.exit("WARNING: budget cap exceeded")

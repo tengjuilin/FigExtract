@@ -70,6 +70,10 @@ openai/gpt-6.1-sol:
   hugging_face_id: null
   open_weights: false
   release_date: '2026-09-29'
+openai/gpt-6.1-terra:
+  hugging_face_id: null
+  open_weights: false
+  release_date: '2026-10-26'
 qwen/qwen3.8-omni-flash:
   hugging_face_id: null
   open_weights: false

@@ -300,13 +300,17 @@ def test_per_model_layout(tmp_path):
     for name in ("a", "b"):
         model = get_model(f"mockllm/{name}", custom_outputs=_echo_truth([task]))
         inspect_eval(figextract(task=task, n_figures=1, epochs=1), model=model, log_dir=str(logs), display="none")
-    assert model_dir("openrouter/google/gemini-3.8-flash") == "google:gemini-3.8-flash"
-    assert organize_logs(logs) == {"mockllm:a": 1, "mockllm:b": 1}
-    assert sorted(p.parent.name for p in logs.rglob("*.eval")) == ["mockllm:a", "mockllm:b"]
+    assert model_dir("openrouter/google/gemini-3.8-flash", "minimal") == "google:gemini-3.8-flash@minimal"
+    assert sum(organize_logs(logs, paths=[str(next(logs.glob("*.eval")))]).values()) == 1
+    assert sum(1 for _ in logs.glob("*.eval")) == 1  # only the named log was moved
+    organize_logs(logs)
+    dirs = ["mockllm:a@default", "mockllm:b@default"]
+    assert sorted(p.parent.name for p in logs.rglob("*.eval")) == dirs
     export([str(logs)], tmp_path / "out", include_mock=True, per_model=True)
-    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["mockllm:a", "mockllm:b"]
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == dirs
     s = load_results(tmp_path / "out", "samples")
     assert sorted(s["Model"]) == ["mockllm/a", "mockllm/b"]
+    assert len(load_results([tmp_path / "out", tmp_path / "out"], "samples")) == 2 * len(s)
 
 
 def test_model_meta():

@@ -152,7 +152,7 @@ def measured_tokens(model: str) -> tuple[float, float] | None:
     return sum(r.input_tokens for r in rows) / n, sum(r.output_tokens for r in rows) / n
 
 
-def estimate_cost(model: str, n_calls: int, reasoning_effort: str = "none") -> float:
+def estimate_cost(model: str, n_calls: int, reasoning_effort: str = "minimal") -> float:
     p = load_pricing()[model]
     meas = measured_tokens(model) if reasoning_effort in ("none", "minimal") else None
     tin, tout = meas or (EST_INPUT_TOKENS, EST_OUTPUT_TOKENS.get(reasoning_effort, 6000))
@@ -167,8 +167,8 @@ def main() -> None:
     if args.cmd == "pricing":
         print(yaml.safe_dump(fetch_pricing([m["id"] for m in cfg["models"]])))
     elif args.cmd == "meta":
-        # dev models + every benchmark model folder (results/full/<provider:model>/)
-        ids = {m["id"] for m in cfg["models"]} | {d.name.replace(":", "/") for d in RESULTS.glob("*:*") if d.is_dir()}
+        # dev models + every benchmark model folder (results/<root>/<provider:model>@<effort>/)
+        ids = {m["id"] for m in cfg["models"]} | {d.name.split("@")[0].replace(":", "/") for d in RESULTS.parent.glob("*/*:*") if d.is_dir()}
         print(yaml.safe_dump(fetch_model_meta(sorted(ids))))
     else:
         rows = ledger()

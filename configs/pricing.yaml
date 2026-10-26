@@ -64,10 +64,10 @@ openrouter/minimax/minimax-m3.1-flash:
   input_cache_write: 0.0
   output: 0.6
 openrouter/moonshotai/kimi-k3:
-  input: 0.23900000000000002
-  input_cache_read: 0.21
+  input: 0.19999999999999998
+  input_cache_read: 0.19
   input_cache_write: 0.0
-  output: 10.8
+  output: 20.0
 openrouter/moonshotai/kimi-k3.1-pro:
   input: 2.0
   input_cache_read: 0.19999999999999998
@@ -88,6 +88,11 @@ openrouter/openai/gpt-6.1-sol:
   input_cache_read: 0.09999999999999999
   input_cache_write: 2.5
   output: 10.0
+openrouter/openai/gpt-6.1-terra:
+  input: 1.0
+  input_cache_read: 0.049999999999999996
+  input_cache_write: 1.25
+  output: 5.0
 openrouter/qwen/qwen3.8-omni-flash:
   input: 0.15
   input_cache_read: 0.016

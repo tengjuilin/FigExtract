@@ -2,11 +2,12 @@
 
     uv run python -m figextract.export logs/full --out results/full --per-model  # benchmark layout
     uv run python -m figextract.export logs/adhoc --out results/adhoc              # one combined export
-    uv run python -m figextract.export --organize logs/<dir> [--into logs/full]     # file logs per model
+    uv run python -m figextract.export --organize logs/<dir> [--into logs/full]     # file logs per model setting
 
-Benchmark layout (one folder per model, named by its API name with ':' for '/', `model_dir`):
-  logs/full/<model>/*.eval       e.g. logs/full/google:gemini-3.8-flash/
-  results/full/<model>/*.parquet read back (all models concatenated) with `load_results`
+Benchmark layout (one folder per model setting = API name with ':' for '/' + '@' + reasoning effort, `model_dir`):
+  logs/full/<model>@<effort>/*.eval       e.g. logs/full/google:gemini-3.8-flash@minimal/
+  results/full/<model>@<effort>/*.parquet read back (all folders concatenated) with `load_results`
+Sensitivity studies use the same layout under their own root, e.g. logs/reasoning/, results/reasoning/.
 
 Writes (per output folder):
   values_long.parquet  one row per (model setting, task, image, epoch, group, stat)
@@ -104,7 +105,7 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
         return [], []
     model = log.eval.model.removeprefix("openrouter/")
     cfg = log.eval.model_generate_config
-    effort = (cfg.reasoning_effort if cfg else None) or "default"
+    effort = _log_effort(log.eval)
     targs = log.eval.task_args or {}
     task, prompt = targs.get("task"), targs.get("prompt", "v1_unified")
     spec = get_spec(task)
@@ -209,17 +210,24 @@ def dedupe_samples(samples: pd.DataFrame, values: pd.DataFrame) -> tuple[pd.Data
     return best.drop(columns=["_ok", "_rec"]).sort_index(), values
 
 
-def model_dir(model: str) -> str:
-    """Per-model folder name: the API name with ':' for '/' (openrouter/google/gemini-3.8-flash -> google:gemini-3.8-flash)."""
-    return model.removeprefix("openrouter/").replace("/", ":")
+def model_dir(model: str, effort: str) -> str:
+    """Per-model-setting folder name: API name with ':' for '/', then '@' + reasoning effort
+    (openrouter/google/gemini-3.8-flash, minimal -> google:gemini-3.8-flash@minimal)."""
+    return model.removeprefix("openrouter/").replace("/", ":") + f"@{effort}"
 
 
-def organize_logs(src: Path, dest: Path | None = None) -> dict[str, int]:
-    """Move the .eval logs directly inside `src` into `dest/<model_dir>/` (dest defaults to src)."""
-    dest = dest or src
+def _log_effort(eval_spec) -> str:
+    cfg = eval_spec.model_generate_config
+    return (cfg.reasoning_effort if cfg else None) or "default"
+
+
+def organize_logs(src: Path, dest: Path | None = None, paths: list[str] | None = None) -> dict[str, int]:
+    """Move the .eval logs directly inside `src` (or only `paths`) into `dest/<model_dir>/` (dest defaults to src)."""
+    dest = Path(dest or src)
     moved: dict[str, int] = {}
-    for p in sorted(Path(src).glob("*.eval")):
-        name = model_dir(read_eval_log(str(p), header_only=True).eval.model)
+    for p in sorted(Path(x) for x in paths) if paths else sorted(Path(src).glob("*.eval")):
+        h = read_eval_log(str(p), header_only=True).eval
+        name = model_dir(h.model, _log_effort(h))
         (dest / name).mkdir(parents=True, exist_ok=True)
         shutil.move(str(p), dest / name / p.name)
         moved[name] = moved.get(name, 0) + 1
@@ -228,10 +236,13 @@ def organize_logs(src: Path, dest: Path | None = None) -> dict[str, int]:
     return moved
 
 
-def load_results(results: Path, name: str) -> pd.DataFrame:
-    """Read `name`.parquet from a results folder: the per-model subfolders concatenated, else the folder itself."""
-    results = Path(results)
-    files = sorted(results.glob(f"*/{name}.parquet")) or [results / f"{name}.parquet"]
+def load_results(results: Path | list[Path], name: str) -> pd.DataFrame:
+    """Read `name`.parquet from a results folder (or several, e.g. [results/full, results/reasoning]):
+    the per-model-setting subfolders concatenated, else the folder itself."""
+    files = []
+    for r in [results] if isinstance(results, (str, Path)) else results:
+        r = Path(r)
+        files += sorted(r.glob(f"*/{name}.parquet")) or [r / f"{name}.parquet"]
     return pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
 
 
@@ -264,11 +275,14 @@ def export(
     if not per_model:
         return _write(values, samples, Path(out))
     tables = {}
-    for name in sorted({model_dir(r["Model"]) for r in samples}):
+    def key(r):
+        return model_dir(r["Model"], r["Reasoning"])
+
+    for name in sorted({key(r) for r in samples}):
         print(f"== {name}")
         tables = _write(
-            [r for r in values if model_dir(r["Model"]) == name],
-            [r for r in samples if model_dir(r["Model"]) == name],
+            [r for r in values if key(r) == name],
+            [r for r in samples if key(r) == name],
             Path(out) / name,
         )
     return tables
@@ -295,7 +309,7 @@ def main() -> None:
     ap.add_argument("--per-model", action="store_true", help="write out/<model>/ per model (benchmark layout)")
     ap.add_argument("--include-mock", action="store_true")
     ap.add_argument("--model", action="append", help="keep only models whose name contains this (repeatable)")
-    ap.add_argument("--organize", action="store_true", help="move logs into <dir>/<model>/ instead of exporting")
+    ap.add_argument("--organize", action="store_true", help="move logs into <dir>/<model>@<effort>/ instead of exporting")
     ap.add_argument("--into", help="with --organize: destination root (default: the log dir itself)")
     args = ap.parse_args()
     if args.organize:

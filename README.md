@@ -38,7 +38,7 @@ uv run pytest
 uv run python -m figextract.run --phase full
 uv run python -m figextract.run --phase full --yes
 
-# 4. Export logs to parquet (one folder per model)
+# 4. Export logs to parquet (one folder per model setting, <model>@<effort>)
 uv run python -m figextract.export logs/full --out results/full --per-model
 
 # 5. Choose figures (N) and epochs (E) from the variance components
