@@ -1,4 +1,4 @@
-"""Figure renderers. Styling and seaborn calls are ported from archive/*/figure-generation.ipynb."""
+"""Figure renderers. Styling and seaborn calls are ported from ``archive/*/figure-generation.ipynb``."""
 
 from __future__ import annotations
 

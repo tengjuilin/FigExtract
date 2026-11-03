@@ -1,13 +1,17 @@
 """Eval runner (real models via OpenRouter); the dev budget cap applies to ad-hoc runs, not `--phase full`.
 
+Usage::
+
     uv run python -m figextract.run --phase full          # print estimate only
     uv run python -m figextract.run --phase full --yes    # run it
     uv run python -m figextract.run --phase full --models openrouter/anthropic/claude-haiku-5.5 --reasoning high --log-dir reasoning --yes
     uv run python -m figextract.run --tasks barplot_vertical --n-figures 5 --models openrouter/google/gemini-3.8-flash --yes
 
-Phases:
+Phases::
+
   full  benchmark  all 129 factorial tasks × 25 figs × 1 epoch (logs/full/<model>@<effort>/; with
         --log-dir X, e.g. a reasoning sensitivity study, logs/X/<model>@<effort>/)
+
 Without --phase, --tasks (or `--tasks all`) runs ad hoc into logs/adhoc.
 """
 

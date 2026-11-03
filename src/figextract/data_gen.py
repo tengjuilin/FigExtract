@@ -1,10 +1,12 @@
 """Seeded data generation and ground truth. Seeds match the archive so figures 0-19 are comparable.
 
-simple    : one value per group, seed = img_idx            (archive 01, 79, 101)
-replicate : 20 replicates per group, seed = img_idx*100+6  (archive 10/20/38/50/60 scheme, 1 factor)
-complex   : x1 × hue design, 20 replicates, seed = img_idx*100+6
-log axes  : simple loguniform (archive 101); replicates lognormal per group (median loguniform 0.2-20,
-            log-SD U(0.2, 0.5)) so values span ~2 decades inside 1e-2..1e2 and Mean - SD stays > 0.
+Designs and seeds::
+
+    simple    : one value per group, seed = img_idx            (archive 01, 79, 101)
+    replicate : 20 replicates per group, seed = img_idx*100+6  (archive 10/20/38/50/60 scheme, 1 factor)
+    complex   : x1 × hue design, 20 replicates, seed = img_idx*100+6
+    log axes  : simple loguniform (archive 101); replicates lognormal per group (median loguniform 0.2-20,
+                log-SD U(0.2, 0.5)) so values span ~2 decades inside 1e-2..1e2 and Mean - SD stays > 0.
 """
 
 from __future__ import annotations

@@ -1,10 +1,12 @@
 """Success-based classification metrics (accuracy, precision, recall, F1) on extracted values.
 
 Each ground-truth value (one row of values_long, plus values never returned because the sample
-failed to parse or errored) is labelled:
+failed to parse or errored) is labelled::
+
   TP  reported and successful (default: |% screen error| < 1; |% error| is only in the sensitivity grid)
   FP  reported but not successful
   FN  not reported (missing group, parse failure, sample error)
+
 There are no true negatives, so accuracy = TP / (TP + FP + FN) = success rate over all truth values;
 precision = TP / reported, recall = TP / (TP + FN), F1 = 2PR / (P + R).
 """
@@ -36,7 +38,7 @@ SAMPLE_KEYS = ["Model Settings", "Prompt", "Style", "Image Detail", "Experiment"
 
 def success(values: pd.DataFrame | dict, screen: float | None = DEFAULT["screen"], pct: float | None = DEFAULT["pct"],
             how: str = DEFAULT["how"]) -> np.ndarray:
-    """Boolean per value row: |screen err| < screen and/or |% err| < pct (None = criterion unused). NaN -> False.
+    """Boolean per value row: ``|screen err| < screen`` and/or ``|% err| < pct`` (None = criterion unused). NaN -> False.
 
     values: a frame, or a dict of the SCREEN / PCT columns as arrays (faster when called many times).
     """

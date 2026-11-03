@@ -1,15 +1,20 @@
 """Export Inspect logs to tidy tables for the analysis notebooks.
 
+Usage::
+
     uv run python -m figextract.export logs/full --out results/full --per-model  # benchmark layout
     uv run python -m figextract.export logs/adhoc --out results/adhoc              # one combined export
     uv run python -m figextract.export --organize logs/<dir> [--into logs/full]     # file logs per model setting
 
-Benchmark layout (one folder per model setting = API name with ':' for '/' + '@' + reasoning effort, `model_dir`):
+Benchmark layout (one folder per model setting = API name with ':' for '/' + '@' + reasoning effort, `model_dir`)::
+
   logs/full/<model>@<effort>/*.eval       e.g. logs/full/google:gemini-3.8-flash@minimal/
-  results/full/<model>@<effort>/*.parquet read back (all folders concatenated) with `load_results`
+  results/full/<model>@<effort>/*.parquet read back (all folders concatenated) with load_results
+
 Sensitivity studies use the same layout under their own root, e.g. logs/reasoning/, results/reasoning/.
 
-Writes (per output folder):
+Writes (per output folder)::
+
   values_long.parquet  one row per (model setting, task, image, epoch, group, stat)
   merge_res_df.parquet wide per (…, group) with archive column names (<Stat> Annotated, …)
   final_res_df.parquet merge_res_df averaged over epochs (archive `final_res_df`)
@@ -18,11 +23,13 @@ Writes (per output folder):
 Tokens: input_tokens = full prompt incl. provider-cached tokens (= input_tokens_uncached +
 input_tokens_cache_read + input_tokens_cache_write); cost is as billed (cached tokens are cheaper).
 
-Timing (seconds, per sample):
+Timing (seconds, per sample)::
+
   latency_s       sum of model-call working time = API round-trip incl. generation (primary time metric)
   working_time_s  sample working time (excludes waiting for a connection slot / rate-limit backoff)
   total_time_s    wall clock incl. queueing under concurrency (depends on max_connections; not comparable)
   output_tps      output tokens / latency_s
+
 Cache hits (cache_hit=True) have no real latency and should be excluded from timing analysis.
 """
 

@@ -1,6 +1,8 @@
 """Inspect task.
 
-    uv run inspect eval src/figextract/tasks.py@figextract -T task=01_barplot_vertical --model mockllm/model
+Usage::
+
+    uv run inspect eval src/figextract/tasks.py@figextract -T task=barplot_vertical --model mockllm/model
 
 Prefer `python -m figextract.run` for real models: it enforces the budget and sets cost data.
 """

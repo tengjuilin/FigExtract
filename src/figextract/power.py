@@ -1,16 +1,24 @@
 """Sample-size calibration: how many figures (N) and epochs (E) per task?
 
+Usage::
+
     uv run python -m figextract.power [results/full | …/values_long.parquet] [--target 0.25]
 
-Outcome y = ln(|percent screen error| + floor), per value. Nested design per (model setting, task, stat):
+Outcome ``y = ln(|percent screen error| + floor)``, per value. Nested design per (model setting, task, stat)::
+
     figure f  >  group g (G per figure)  >  epoch e (E per group)
-Variance components by ANOVA moment estimators (balanced design, clipped at 0):
+
+Variance components by ANOVA moment estimators (balanced design, clipped at 0)::
+
     s2_epoch = mean within-(f,g) variance across epochs
     s2_group = mean within-figure variance of (f,g) means  - s2_epoch / E
     s2_fig   = variance of figure means - s2_group / G - s2_epoch / (G E)
-Var(task mean) = s2_fig/N + s2_group/(N G) + s2_epoch/(N G E)
-CI half-width = 1.96 * sqrt(Var); a paired difference between two models has at most
-2 * Var (less when figure effects are shared), so MDE(80% power) <= 2.8 * sqrt(2 * Var).
+
+The variance of a task mean and the resulting precision::
+
+    Var(task mean) = s2_fig/N + s2_group/(N G) + s2_epoch/(N G E)
+    CI half-width = 1.96 * sqrt(Var); a paired difference between two models has at most
+    2 * Var (less when figure effects are shared), so MDE(80% power) <= 2.8 * sqrt(2 * Var).
 """
 
 from __future__ import annotations

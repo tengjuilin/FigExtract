@@ -1,0 +1,138 @@
+/* FigExtract docs: small tweaks on top of pydata-sphinx-theme.
+   Colors use theme variables so light and dark mode both work. */
+
+/* Compact navbar: 3rem tall (theme default 4rem plus padding), logo ~32px. */
+:root {
+  --pst-header-height: 3rem;
+}
+
+/* Smaller headings and tighter spacing than the theme defaults
+   (42/34/28/24/20/16 px with 44 px above every heading). */
+:root {
+  --pst-font-size-h1: 2rem;
+  --pst-font-size-h2: 1.5rem;
+  --pst-font-size-h3: 1.25rem;
+  --pst-font-size-h4: 1.1rem;
+  --pst-font-size-h5: 1rem;
+  --pst-font-size-h6: 0.9rem;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  line-height: 1.2;
+}
+
+h1 { margin-bottom: 0.75rem; }
+h2 { margin: 2rem 0 0.6rem; }
+h3 { margin: 1.5rem 0 0.5rem; }
+h4 { margin: 1.25rem 0 0.4rem; }
+h5, h6 { margin: 1rem 0 0.35rem; }
+
+.bd-header .bd-header__inner {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.bd-header .navbar-brand {
+  padding: 0.5rem 0;
+}
+
+.bd-header .navbar-brand img {
+  height: 100%;
+  max-height: 2rem;
+}
+
+/* Mobile: keep the search icon clear of the logo. */
+.bd-header .navbar-persistent--mobile {
+  margin-left: auto;
+  padding-left: 0.75rem;
+}
+
+.bd-header .navbar-item,
+.bd-header .navbar-nav .nav-link {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Section links fill the full navbar height (clickable everywhere), and the
+   hover/current underline sits on the navbar's bottom edge. */
+.bd-header .navbar-header-items__center,
+.bd-header .navbar-header-items__center .navbar-item,
+.bd-header .navbar-header-items__center nav,
+.bd-header .navbar-header-items__center ul.navbar-nav {
+  align-items: stretch;
+  height: var(--pst-header-height);
+}
+
+.bd-header .navbar-header-items {
+  height: var(--pst-header-height);
+  align-items: center;
+}
+
+.bd-header ul.navbar-nav > li.nav-item {
+  display: flex;
+}
+
+.bd-header ul.navbar-nav > li.nav-item > .nav-link {
+  display: flex;
+  align-items: center;
+}
+
+.bd-header ul.navbar-nav > li.nav-item > .nav-link::before {
+  margin: 0;
+  bottom: 0;
+}
+
+html[data-theme="light"] {
+  --pst-color-primary: #0a5173;
+}
+
+html[data-theme="dark"] {
+  --pst-color-primary: #5fb3d9;
+}
+
+/* Wider content for API tables and code. */
+.bd-page-width {
+  max-width: 100rem;
+}
+
+/* Wide tables scroll instead of squeezing their columns. */
+.bd-content table {
+  display: block;
+  overflow-x: auto;
+}
+
+/* Landing-page link cards (plain HTML grid, no extra extensions). */
+.vp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.vp-card {
+  border: 1px solid var(--pst-color-border);
+  border-radius: 0.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--pst-color-surface);
+}
+
+.vp-card p:first-child {
+  font-size: 1.1rem;
+  margin-bottom: 0.5rem;
+}
+
+.vp-card p {
+  margin-bottom: 0;
+}
+
+/* Executed-cell outputs: keep wide DataFrames scrollable. */
+div.cell_output table.dataframe {
+  font-size: 0.8rem;
+}
+
+/* Executed-cell figures: never wider than the content column, and scale the
+   height with the width so the aspect ratio holds on narrow screens. */
+div.cell_output img {
+  max-width: 100%;
+  height: auto;
+}

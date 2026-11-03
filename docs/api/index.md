@@ -1,0 +1,41 @@
+# API Reference
+
+Generated from the docstrings in `src/figextract/`. Modules in pipeline order:
+
+| Stage | Module | Contents |
+| --- | --- | --- |
+| Tasks | {mod}`figextract.specs` | `TaskSpec` and the 129-task registry |
+| Figures | {mod}`figextract.data_gen` | seeded data and ground truth |
+| | {mod}`figextract.plotting` | figure renderers |
+| | {mod}`figextract.style` | figure-style ablation presets |
+| | {mod}`figextract.generate` | CLI: render figures and truth into `data/` |
+| Prompting | {mod}`figextract.prompts` | prompt templates |
+| | {mod}`figextract.tasks` | the Inspect `@task figextract` |
+| Scoring | {mod}`figextract.parsing` | model answer → DataFrame |
+| | {mod}`figextract.scoring` | per-value errors, metrics, epoch reducer |
+| | {mod}`figextract.classify` | success → accuracy, precision, recall, F1 |
+| Running | {mod}`figextract.budget` | pricing, spend ledger, cost estimates |
+| | {mod}`figextract.run` | CLI: benchmark runner |
+| | {mod}`figextract.rescore` | CLI: re-score logs without model calls |
+| Results | {mod}`figextract.export` | CLI: logs → parquet |
+| | {mod}`figextract.power` | CLI: figures (N) and epochs (E) from variance components |
+
+```{toctree}
+:hidden:
+
+specs
+data_gen
+plotting
+style
+generate
+prompts
+tasks
+parsing
+scoring
+classify
+budget
+run
+rescore
+export
+power
+```

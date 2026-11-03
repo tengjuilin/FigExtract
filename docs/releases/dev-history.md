@@ -1,4 +1,4 @@
-# figextract — development history (P0–P4)
+# Development history (P0–P4)
 
 Record of the dev/tuning phases that shaped the current design. Their logs/exports were moved to the
 gitignored `_old/` (2026-10-19); the code paths that ran them (`run.py` phases p0–p4, prompt `v0_archive`,

@@ -69,7 +69,7 @@ uv run python notebooks/meta_analysis/run.py [01 07 ...]
 | `src/figextract/` | task registry, data generation, plotting, prompts, parsing, scoring, runner, export, power analysis |
 | `configs/` | models, pricing, model metadata |
 | `notebooks/` | single-task and meta-analysis notebooks |
-| `docs/dev-history.md` | development phases and decisions |
+| `docs/` | Sphinx documentation (`uv run --group docs sphinx-build -b html docs docs/_build/html`), incl. `releases/dev-history.md` |
 | `data/`, `logs/`, `results/` | generated, gitignored |
 
 Design decisions and conventions are recorded in `CLAUDE.md`.

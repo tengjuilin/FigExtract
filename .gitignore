@@ -32,3 +32,6 @@ notebooks/meta_analysis/html/
 
 # meta-analysis figures exported to PDF
 notebooks/meta_analysis/pdf/
+
+# Sphinx build output
+docs/_build/

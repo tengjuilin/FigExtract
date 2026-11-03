@@ -1,10 +1,12 @@
 """Scoring: per-value errors against ground truth.
 
-For each matched (group, stat):
+For each matched (group, stat)::
+
   error              = pred - truth
   percent error      = error / truth * 100
   percent screen err = error / axis_span * 100          (linear axes; pie span = 100 pp)
                      = (log10 pred - log10 truth) / decades * 100   (log axes)
+
 Missing/extra groups are not imputed; they show up in `coverage`.
 """
 
