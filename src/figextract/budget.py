@@ -25,9 +25,13 @@ MODEL_META = ROOT / "configs" / "model_meta.yaml"
 RESULTS = ROOT / "results" / "full"
 LOG_DIR = ROOT / "logs"
 
-# a-priori per-call token estimates, replaced by measured means once logs exist
-EST_INPUT_TOKENS = 1600  # ~1.1-1.3k image tokens + prompt
-EST_OUTPUT_TOKENS = {"none": 400, "minimal": 800, "low": 1500, "medium": 3500, "high": 6000}
+# a-priori per-call tokens for a model with no logs (medians over the 23 benchmark models, Nov 2026);
+# output tokens at effort e = output at minimal x EFFORT_SCALE[e] (median ratio over the reasoning sweep;
+# the spread across models is wide, ~1-16x at xhigh)
+EST_INPUT_TOKENS = 1000
+EST_OUTPUT_TOKENS = 600
+EFFORT_SCALE = {"none": 0.5, "minimal": 1.0, "low": 1.4, "medium": 2.0, "high": 3.5, "xhigh": 4.5, "max": 6.0}
+MIN_MEASURED_CALLS = 10
 
 
 def load_config() -> dict:
@@ -97,13 +101,19 @@ def register_costs() -> None:
         set_model_info(mid, ModelInfo(cost=ModelCost(**p)))
 
 
+def _token_cost(p: dict, tin: float, tout: float, tcr: float = 0, tcw: float = 0) -> float:
+    """USD for token counts; `tin` excludes cache reads/writes (Inspect's convention)."""
+    return (tin * p["input"] + tout * p["output"]
+            + tcr * p.get("input_cache_read", 0) + tcw * p.get("input_cache_write", 0)) / 1e6
+
+
 def _usage_cost(model: str, u, pricing: dict) -> float:
     if u.total_cost is not None:
         return float(u.total_cost)
     p = pricing.get(model)
     if p is None:
         return 0.0
-    return (u.input_tokens * p["input"] + u.output_tokens * p["output"]) / 1e6
+    return _token_cost(p, u.input_tokens, u.output_tokens, u.input_tokens_cache_read or 0, u.input_tokens_cache_write or 0)
 
 
 @dataclass
@@ -114,6 +124,12 @@ class LedgerRow:
     input_tokens: int
     output_tokens: int
     cost: float
+    cache_read: int = 0
+    cache_write: int = 0
+    effort: str | None = None
+    task: str | None = None
+    style: str | None = None
+    image_detail: str | None = None
 
 
 def ledger(log_dir: Path = LOG_DIR) -> list[LedgerRow]:
@@ -130,33 +146,77 @@ def ledger(log_dir: Path = LOG_DIR) -> list[LedgerRow]:
         if log.stats is None:
             continue
         calls = (log.results.completed_samples if log.results else 0) or 0
+        args = log.eval.task_args or {}
+        gen = log.eval.model_generate_config
         for model, u in (log.stats.model_usage or {}).items():
             if model.startswith("mockllm"):
                 continue
-            rows.append(
-                LedgerRow(info.name, model, calls, u.input_tokens, u.output_tokens, _usage_cost(model, u, pricing))
-            )
+            rows.append(LedgerRow(
+                info.name, model, calls, u.input_tokens, u.output_tokens, _usage_cost(model, u, pricing),
+                u.input_tokens_cache_read or 0, u.input_tokens_cache_write or 0,
+                gen.reasoning_effort if gen else None, args.get("task"), args.get("style", "baseline"),
+                args.get("image_detail"),
+            ))
     return rows
 
 
-def spent(log_dir: Path = LOG_DIR) -> float:
-    return sum(r.cost for r in ledger(log_dir))
+def spent(log_dir: Path = LOG_DIR, rows: list[LedgerRow] | None = None) -> float:
+    return sum(r.cost for r in (ledger(log_dir) if rows is None else rows))
 
 
-def measured_tokens(model: str) -> tuple[float, float] | None:
-    """Mean (input, output) tokens per call for a model, from existing logs."""
-    rows = [r for r in ledger() if r.model == model and r.calls > 0]
+@dataclass
+class Estimate:
+    cost: float
+    source: str  # where the per-call tokens came from
+
+
+def _per_call(rows: list[LedgerRow]) -> tuple[float, float, float, float]:
+    """Mean (input, output, cache read, cache write) tokens per call."""
     n = sum(r.calls for r in rows)
-    if n < 10:
-        return None
-    return sum(r.input_tokens for r in rows) / n, sum(r.output_tokens for r in rows) / n
+    return tuple(sum(getattr(r, k) for r in rows) / n
+                 for k in ("input_tokens", "output_tokens", "cache_read", "cache_write"))
 
 
-def estimate_cost(model: str, n_calls: int, reasoning_effort: str = "minimal") -> float:
+def estimate_cost(model: str, tasks: list[str], calls_per_task: int, reasoning_effort: str = "minimal",
+                  style: str = "baseline", image_detail: str = "high",
+                  rows: list[LedgerRow] | None = None) -> Estimate:
+    """Cost of `calls_per_task` calls on each of `tasks`, at current prices, from tokens measured in logs.
+
+    Tokens come from the closest measured setting of the same model: same effort, style and image detail,
+    then relaxing image detail, style, and finally effort (output tokens then rescaled by EFFORT_SCALE from
+    the model's lowest measured effort). Within that setting, tasks with logs use their own mean (tasks
+    differ ~2x in output length), the rest the setting's mean. A model with no logs uses the a-priori constants.
+    """
     p = load_pricing()[model]
-    meas = measured_tokens(model) if reasoning_effort in ("none", "minimal") else None
-    tin, tout = meas or (EST_INPUT_TOKENS, EST_OUTPUT_TOKENS.get(reasoning_effort, 6000))
-    return n_calls * (tin * p["input"] + tout * p["output"]) / 1e6
+    rows = [r for r in (ledger() if rows is None else rows) if r.model == model and r.calls > 0]
+    levels = [  # (description, row filter, matches the requested effort)
+        ("measured", lambda r: (r.effort, r.style, r.image_detail) == (reasoning_effort, style, image_detail), True),
+        ("measured, any image detail", lambda r: (r.effort, r.style) == (reasoning_effort, style), True),
+        ("measured, any style", lambda r: r.effort == reasoning_effort, True),
+        ("other effort, scaled", lambda r: (r.style, r.image_detail) == (style, image_detail), False),
+        ("other effort, any style, scaled", lambda r: True, False),
+    ]
+    for source, keep, same_effort in levels:
+        ref = [r for r in rows if keep(r)]
+        if sum(r.calls for r in ref) < MIN_MEASURED_CALLS:
+            continue
+        scale = 1.0
+        if not same_effort:  # rescale from the lowest measured effort; input tokens do not depend on effort
+            base = min({r.effort for r in ref}, key=lambda e: EFFORT_SCALE.get(e, 1.0))
+            ref = [r for r in ref if r.effort == base]
+            scale = EFFORT_SCALE.get(reasoning_effort, 6.0) / EFFORT_SCALE.get(base, 1.0)
+            source += f" from {base}"
+        mean = _per_call(ref)
+        by_task: dict[str, list[LedgerRow]] = {}
+        for r in ref:
+            by_task.setdefault(r.task, []).append(r)
+        cost = 0.0
+        for t in tasks:
+            tin, tout, tcr, tcw = _per_call(by_task[t]) if t in by_task else mean
+            cost += calls_per_task * _token_cost(p, tin, tout * scale, tcr, tcw)
+        return Estimate(cost, source)
+    tout = EST_OUTPUT_TOKENS * EFFORT_SCALE.get(reasoning_effort, 6.0)
+    return Estimate(len(tasks) * calls_per_task * _token_cost(p, EST_INPUT_TOKENS, tout), "a-priori (no logs)")
 
 
 def main() -> None:

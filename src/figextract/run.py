@@ -118,13 +118,20 @@ def main() -> None:
     if any(m["id"] not in pricing for m in models):
         pricing = budget.fetch_pricing(sorted({m["id"] for m in models} | set(pricing)))
 
-    n_calls = len(tasks) * plan["n_figures"] * plan["epochs"] * len(plan["prompts"])
+    calls_per_task = plan["n_figures"] * plan["epochs"] * len(plan["prompts"])
+    n_calls = len(tasks) * calls_per_task
+    rows = budget.ledger()  # one scan of logs/ for both the estimate and the spend
     est = {}
     for m in models:
         effort = plan.get("reasoning", m["reasoning_effort"])
-        est[m["id"]] = budget.estimate_cost(m["id"], n_calls, effort)
-        print(f"{m['id']:45s} effort={effort:8s} calls={n_calls:5d} est=${est[m['id']]:.3f}")
-    total_est, spent, cap = sum(est.values()), budget.spent(), cfg["budget_cap_usd"]
+        e = budget.estimate_cost(m["id"], tasks, calls_per_task, effort, plan.get("style", "baseline"),
+                                 plan.get("image_detail", "high"), rows)
+        est[m["id"]] = e.cost
+        print(f"{m['id']:45s} effort={effort:8s} calls={n_calls:5d} est=${e.cost:.3f}  [{e.source}]")
+        if e.source.startswith("a-priori"):  # output length at the same effort varies ~100x across models
+            print(f"  WARNING: no logs for {m['id']}; estimate may be off >5x. Pilot first, e.g. "
+                  f"--tasks all --n-figures 1 --models {m['id']}")
+    total_est, spent, cap = sum(est.values()), budget.spent(rows=rows), cfg["budget_cap_usd"]
     capped = args.phase != "full"  # the cap is a dev-phase guard; the full benchmark is uncapped
     print(f"estimate ${total_est:.3f} + spent ${spent:.3f} = ${total_est + spent:.3f}"
           + (f" (cap ${cap:.2f})" if capped else " (no cap: full benchmark)"))
