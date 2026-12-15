@@ -301,6 +301,7 @@ def test_per_model_layout(tmp_path):
         model = get_model(f"mockllm/{name}", custom_outputs=_echo_truth([task]))
         inspect_eval(figextract(task=task, n_figures=1, epochs=1), model=model, log_dir=str(logs), display="none")
     assert model_dir("openrouter/google/gemini-3.8-flash", "minimal") == "google:gemini-3.8-flash@minimal"
+    assert model_dir("openrouter/meta/muse-ember-1.1:free", "minimal") == "meta:muse-ember-1.1@minimal"
     assert sum(organize_logs(logs, paths=[str(next(logs.glob("*.eval")))]).values()) == 1
     assert sum(1 for _ in logs.glob("*.eval")) == 1  # only the named log was moved
     organize_logs(logs)

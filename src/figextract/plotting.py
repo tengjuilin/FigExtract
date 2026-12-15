@@ -166,7 +166,16 @@ def _replicate(spec: TaskSpec, raw: pd.DataFrame, ax, style: FigureStyle = BASEL
 
 
 def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str, style: FigureStyle = BASELINE) -> None:
-    """Draw one figure. `spec` must already carry the style's group counts (`style.apply`)."""
+    """Draw one figure and save it. `spec` must already carry the style's group counts (`style.apply`)."""
+    with plt.rc_context(RC_PARAMS):
+        fig, _ = draw(spec, raw, style)
+        # strip version metadata so PNG bytes are reproducible
+        fig.savefig(path, dpi=style.dpi, metadata={"Software": None})
+        plt.close(fig)
+
+
+def draw(spec: TaskSpec, raw: pd.DataFrame, style: FigureStyle = BASELINE) -> tuple[plt.Figure, plt.Axes]:
+    """Draw one figure as `render` saves it and return (fig, ax), e.g. to overlay values in data coordinates."""
     with plt.rc_context(RC_PARAMS), warnings.catch_warnings():
         warnings.simplefilter("ignore")  # swarmplot overlap warnings
         complex_ = spec.design == "complex"
@@ -195,6 +204,4 @@ def render(spec: TaskSpec, raw: pd.DataFrame, path: Path | str, style: FigureSty
         if complex_:
             sns.move_legend(ax, loc="upper left", bbox_to_anchor=(1.02, 1.02), title="Hue")
         plt.tight_layout()
-        # strip version metadata so PNG bytes are reproducible
-        fig.savefig(path, dpi=style.dpi, metadata={"Software": None})
-        plt.close(fig)
+    return fig, ax

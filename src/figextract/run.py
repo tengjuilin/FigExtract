@@ -9,10 +9,10 @@ Usage::
 
 Phases::
 
-  full  benchmark  all 129 factorial tasks × 25 figs × 1 epoch (logs/full/<model>@<effort>/; with
-        --log-dir X, e.g. a reasoning sensitivity study, logs/X/<model>@<effort>/)
+  full  benchmark  all 129 factorial tasks × 25 figs × 1 epoch (data/run_logs/full/<model>@<effort>/; with
+        --log-dir X, e.g. a reasoning sensitivity study, data/run_logs/X/<model>@<effort>/)
 
-Without --phase, --tasks (or `--tasks all`) runs ad hoc into logs/adhoc.
+Without --phase, --tasks (or `--tasks all`) runs ad hoc into data/run_logs/adhoc.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import sys
 from dotenv import load_dotenv
 
 from . import budget
+from .paths import LOGS_DIR, ROOT
 from .specs import TASKS
 from .style import STYLES
 
@@ -88,12 +89,12 @@ def main() -> None:
     ap.add_argument("--first-figure", type=int, default=0)
     ap.add_argument("--epochs", type=int)
     ap.add_argument("--prompts", nargs="*")
-    ap.add_argument("--style", choices=sorted(STYLES), help="figure-appearance ablation (data/_styles/<style>)")
+    ap.add_argument("--style", choices=sorted(STYLES), help="figure-appearance ablation (data/figures/_styles/<style>)")
     ap.add_argument("--image-detail", choices=["auto", "low", "high"], help="image detail sent to the model (default high)")
     ap.add_argument("--reasoning", help="override reasoning_effort for all models")
     ap.add_argument("--max-connections", type=int, default=10, help="concurrent API calls per model")
     ap.add_argument("--max-tasks", type=int, help="concurrent tasks across all models (default: all)")
-    ap.add_argument("--log-dir", help="log directory under logs/ (default: the phase name, or adhoc)")
+    ap.add_argument("--log-dir", help="log directory under data/run_logs/ (default: the phase name, or adhoc)")
     ap.add_argument("--report-every", type=int, default=1, help="print progress every N completed tasks")
     ap.add_argument("--yes", action="store_true", help="actually run (otherwise estimate only)")
     args = ap.parse_args()
@@ -124,7 +125,7 @@ def main() -> None:
 
     calls_per_task = plan["n_figures"] * plan["epochs"] * len(plan["prompts"])
     n_calls = len(tasks) * calls_per_task
-    rows = budget.ledger()  # one scan of logs/ for both the estimate and the spend
+    rows = budget.ledger()  # one scan of data/run_logs/ for both the estimate and the spend
     est = {}
     for m in models:
         effort = plan.get("reasoning", m["reasoning_effort"])
@@ -145,7 +146,7 @@ def main() -> None:
         print("dry run; pass --yes to execute")
         return
 
-    load_dotenv(budget.ROOT / ".env")
+    load_dotenv(ROOT / ".env")
     budget.register_costs()
     from inspect_ai import eval as inspect_eval
 
@@ -153,7 +154,7 @@ def main() -> None:
                             cfg["per_sample_cost_limit_usd"] if capped else None)
     if args.report_every:
         _register_progress_hook(len(task_objs), args.report_every)
-    log_dir = budget.LOG_DIR / (args.log_dir or args.phase or "adhoc")
+    log_dir = LOGS_DIR / (args.log_dir or args.phase or "adhoc")
     logs = inspect_eval(
         task_objs,
         log_dir=str(log_dir),

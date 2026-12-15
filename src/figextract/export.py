@@ -2,16 +2,16 @@
 
 Usage::
 
-    uv run python -m figextract.export logs/full --out results/full --per-model  # benchmark layout
-    uv run python -m figextract.export logs/adhoc --out results/adhoc              # one combined export
-    uv run python -m figextract.export --organize logs/<dir> [--into logs/full]     # file logs per model setting
+    uv run python -m figextract.export data/run_logs/full --out data/run_results/full --per-model  # benchmark layout
+    uv run python -m figextract.export data/run_logs/adhoc --out data/run_results/adhoc              # one combined export
+    uv run python -m figextract.export --organize data/run_logs/<dir> [--into data/run_logs/full]     # file logs per model setting
 
 Benchmark layout (one folder per model setting = API name with ':' for '/' + '@' + reasoning effort, `model_dir`)::
 
-  logs/full/<model>@<effort>/*.eval       e.g. logs/full/google:gemini-3.8-flash@minimal/
-  results/full/<model>@<effort>/*.parquet read back (all folders concatenated) with load_results
+  data/run_logs/full/<model>@<effort>/*.eval       e.g. data/run_logs/full/google:gemini-3.8-flash@minimal/
+  data/run_results/full/<model>@<effort>/*.parquet read back (all folders concatenated) with load_results
 
-Sensitivity studies use the same layout under their own root, e.g. logs/reasoning/, results/reasoning/.
+Sensitivity studies use the same layout under their own root, e.g. data/run_logs/reasoning/, data/run_results/reasoning/.
 
 Writes (per output folder)::
 
@@ -45,9 +45,9 @@ import pandas as pd
 from inspect_ai.event import ModelEvent
 from inspect_ai.log import list_eval_logs, read_eval_log
 
+from .paths import LOGS_DIR, RESULTS_DIR
 from .specs import get_spec
 
-ROOT = Path(__file__).resolve().parents[2]
 GROUP_COLS = ["Group X", "Group Hue"]
 
 
@@ -96,11 +96,16 @@ def _cost(model: str, usage) -> float | None:
     """Logged cost, else priced from tokens with configs/pricing.yaml (runs whose model was not priced at run time)."""
     if usage is None:
         return None
-    if usage.total_cost is not None:
-        return usage.total_cost
     p = _pricing().get(model)
+    if usage.total_cost is not None and not (p and p.get("reprice")):  # reprice: logged cost is promotional
+        return usage.total_cost
     if p is None:
         return None
+    if p.get("reprice"):
+        from .budget import _token_cost
+
+        return _token_cost(p, usage.input_tokens, usage.output_tokens,
+                           usage.input_tokens_cache_read or 0, usage.input_tokens_cache_write or 0)
     cached = usage.input_tokens_cache_read or 0
     return ((usage.input_tokens - cached) * p["input"] + cached * p.get("input_cache_read", p["input"])
             + usage.output_tokens * p["output"]) / 1e6
@@ -110,7 +115,7 @@ def _log_rows(path) -> tuple[list[dict], list[dict]]:
     log = read_eval_log(path)
     if log.status != "success" and not log.samples:
         return [], []
-    model = log.eval.model.removeprefix("openrouter/")
+    model = model_name(log.eval.model)
     cfg = log.eval.model_generate_config
     effort = _log_effort(log.eval)
     targs = log.eval.task_args or {}
@@ -217,10 +222,16 @@ def dedupe_samples(samples: pd.DataFrame, values: pd.DataFrame) -> tuple[pd.Data
     return best.drop(columns=["_ok", "_rec"]).sort_index(), values
 
 
+def model_name(model: str) -> str:
+    """Export `Model`: API name without the openrouter/ prefix and OpenRouter's ':free' variant suffix
+    (openrouter/meta/muse-ember-1.1:free -> meta/muse-ember-1.1; pricing stays keyed by the API id)."""
+    return model.removeprefix("openrouter/").removesuffix(":free")
+
+
 def model_dir(model: str, effort: str) -> str:
-    """Per-model-setting folder name: API name with ':' for '/', then '@' + reasoning effort
+    """Per-model-setting folder name: `model_name` with ':' for '/', then '@' + reasoning effort
     (openrouter/google/gemini-3.8-flash, minimal -> google:gemini-3.8-flash@minimal)."""
-    return model.removeprefix("openrouter/").replace("/", ":") + f"@{effort}"
+    return model_name(model).replace("/", ":") + f"@{effort}"
 
 
 def _log_effort(eval_spec) -> str:
@@ -244,7 +255,7 @@ def organize_logs(src: Path, dest: Path | None = None, paths: list[str] | None =
 
 
 def load_results(results: Path | list[Path], name: str) -> pd.DataFrame:
-    """Read `name`.parquet from a results folder (or several, e.g. [results/full, results/reasoning]):
+    """Read `name`.parquet from a results folder (or several, e.g. [data/run_results/full, data/run_results/reasoning]):
     the per-model-setting subfolders concatenated, else the folder itself."""
     files = []
     for r in [results] if isinstance(results, (str, Path)) else results:
@@ -311,8 +322,8 @@ def _write(values: list[dict], samples: list[dict], out: Path) -> dict[str, pd.D
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("logs", nargs="*", default=[str(ROOT / "logs")])
-    ap.add_argument("--out", default=str(ROOT / "results"))
+    ap.add_argument("logs", nargs="*", default=[str(LOGS_DIR)])
+    ap.add_argument("--out", default=str(RESULTS_DIR))
     ap.add_argument("--per-model", action="store_true", help="write out/<model>/ per model (benchmark layout)")
     ap.add_argument("--include-mock", action="store_true")
     ap.add_argument("--model", action="append", help="keep only models whose name contains this (repeatable)")

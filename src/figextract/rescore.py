@@ -1,6 +1,6 @@
 """Re-score existing eval logs in place after parser/scorer changes (no model calls, $0).
 
-    uv run python -m figextract.rescore logs/full [logs/adhoc ...]
+    uv run python -m figextract.rescore data/run_logs/full [data/run_logs/adhoc ...]
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from .scoring import figextract_scorer
 
 def rescore(paths: list[str]) -> None:
     # score() instantiates the log's model (needs the key); figextract_scorer never calls it
-    from .budget import ROOT
+    from .paths import ROOT
 
     load_dotenv(ROOT / ".env")
     for p in paths:

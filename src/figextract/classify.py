@@ -3,7 +3,7 @@
 Each ground-truth value (one row of values_long, plus values never returned because the sample
 failed to parse or errored) is labelled::
 
-  TP  reported and successful (default: |% screen error| < 1; |% error| is only in the sensitivity grid)
+  TP  reported and successful (default: |% screen error| < 1; |% relative error| is only in the sensitivity grid)
   FP  reported but not successful
   FN  not reported (missing group, parse failure, sample error)
 
@@ -24,7 +24,7 @@ from .style import STYLES
 SCREEN = "Percent Absolute Screen Error"
 PCT = "Percent Absolute Error"
 # screen: % of axis span (log axes: % of decades); pct: % of truth. Screen error alone: with truth < axis span
-# (linear 0-100, pie 100 pp) |% error| > |% screen error| always, so "screen<1 AND pct<1" == "pct<1", which
+# (linear 0-100, pie 100 pp) |% relative error| > |% screen error| always, so "screen<1 AND pct<1" == "pct<1", which
 # mostly rewards large truth values; on log axes 1 % of 4 decades is already relative (about +-10 %).
 DEFAULT = {"screen": 1, "pct": None, "how": "and"}
 DEFAULT_CRITERION = "screen<1"  # its name in criteria()
@@ -38,7 +38,7 @@ SAMPLE_KEYS = ["Model Settings", "Prompt", "Style", "Image Detail", "Experiment"
 
 def success(values: pd.DataFrame | dict, screen: float | None = DEFAULT["screen"], pct: float | None = DEFAULT["pct"],
             how: str = DEFAULT["how"]) -> np.ndarray:
-    """Boolean per value row: ``|screen err| < screen`` and/or ``|% err| < pct`` (None = criterion unused). NaN -> False.
+    """Boolean per value row: ``|screen err| < screen`` and/or ``|% relative err| < pct`` (None = criterion unused). NaN -> False.
 
     values: a frame, or a dict of the SCREEN / PCT columns as arrays (faster when called many times).
     """

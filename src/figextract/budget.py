@@ -1,10 +1,10 @@
 """Spend control.
 
     uv run python -m figextract.budget pricing    # refresh configs/pricing.yaml from OpenRouter
-    uv run python -m figextract.budget status     # ledger: actual spend recorded in logs/
+    uv run python -m figextract.budget status     # ledger: actual spend recorded in data/run_logs/
     uv run python -m figextract.budget meta       # refresh configs/model_meta.yaml (open weights, release date)
 
-The ledger sums model usage cost over every eval log under logs/ (mock logs excluded). Where
+The ledger sums model usage cost over every eval log under data/run_logs/ (mock logs excluded). Where
 Inspect did not record total_cost, cost is recomputed from token counts and pricing.yaml.
 The OpenRouter key credit limit (set by the user on openrouter.ai) is the only hard guarantee.
 """
@@ -18,12 +18,12 @@ from pathlib import Path
 import requests
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-CONFIG = ROOT / "configs" / "models.yaml"
-PRICING = ROOT / "configs" / "pricing.yaml"
-MODEL_META = ROOT / "configs" / "model_meta.yaml"
-RESULTS = ROOT / "results" / "full"
-LOG_DIR = ROOT / "logs"
+from .paths import CONFIG_DIR, LOGS_DIR, RESULTS_DIR
+
+CONFIG = CONFIG_DIR / "models.yaml"
+PRICING = CONFIG_DIR / "pricing.yaml"
+MODEL_META = CONFIG_DIR / "model_meta.yaml"
+LOG_DIR = LOGS_DIR
 
 # a-priori per-call tokens for a model with no logs (medians over the 23 benchmark models, Nov 2026);
 # output tokens at effort e = output at minimal x EFFORT_SCALE[e] (median ratio over the reasoning sweep;
@@ -45,6 +45,9 @@ def fetch_pricing(model_ids: list[str]) -> dict:
     out = {}
     for mid in model_ids:
         p = by_id.get(mid.removeprefix("openrouter/"))
+        if old.get(mid, {}).get("reprice"):  # list price differs from the billed (promotional) price: keep the manual entry
+            out[mid] = old[mid]
+            continue
         if p is None:  # delisted on OpenRouter: keep the last known price (old logs still need it)
             if mid not in old:
                 raise KeyError(f"{mid} is not listed on OpenRouter")
@@ -108,9 +111,9 @@ def _token_cost(p: dict, tin: float, tout: float, tcr: float = 0, tcw: float = 0
 
 
 def _usage_cost(model: str, u, pricing: dict) -> float:
-    if u.total_cost is not None:
-        return float(u.total_cost)
     p = pricing.get(model)
+    if u.total_cost is not None and not (p and p.get("reprice")):  # reprice: logged cost is promotional
+        return float(u.total_cost)
     if p is None:
         return 0.0
     return _token_cost(p, u.input_tokens, u.output_tokens, u.input_tokens_cache_read or 0, u.input_tokens_cache_write or 0)
@@ -227,8 +230,8 @@ def main() -> None:
     if args.cmd == "pricing":
         print(yaml.safe_dump(fetch_pricing([m["id"] for m in cfg["models"]])))
     elif args.cmd == "meta":
-        # dev models + every benchmark model folder (results/<root>/<provider:model>@<effort>/)
-        ids = {m["id"] for m in cfg["models"]} | {d.name.split("@")[0].replace(":", "/") for d in RESULTS.parent.glob("*/*:*") if d.is_dir()}
+        # dev models + every benchmark model folder (data/run_results/<root>/<provider:model>@<effort>/)
+        ids = {m["id"] for m in cfg["models"]} | {d.name.split("@")[0].replace(":", "/") for d in RESULTS_DIR.glob("*/*:*") if d.is_dir()}
         print(yaml.safe_dump(fetch_model_meta(sorted(ids))))
     else:
         rows = ledger()
