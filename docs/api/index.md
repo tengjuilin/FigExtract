@@ -4,11 +4,12 @@ Generated from the docstrings in `src/figextract/`. Modules in pipeline order:
 
 | Stage | Module | Contents |
 | --- | --- | --- |
+| Layout | {mod}`figextract.paths` | project directories (`data/figures/`, `data/run_logs/`, `data/run_results/`) |
 | Tasks | {mod}`figextract.specs` | `TaskSpec` and the 129-task registry |
 | Figures | {mod}`figextract.data_gen` | seeded data and ground truth |
 | | {mod}`figextract.plotting` | figure renderers |
 | | {mod}`figextract.style` | figure-style ablation presets |
-| | {mod}`figextract.generate` | CLI: render figures and truth into `data/` |
+| | {mod}`figextract.generate` | CLI: render figures and truth into `data/figures/` |
 | Prompting | {mod}`figextract.prompts` | prompt templates |
 | | {mod}`figextract.tasks` | the Inspect `@task figextract` |
 | Scoring | {mod}`figextract.parsing` | model answer → DataFrame |
@@ -23,6 +24,7 @@ Generated from the docstrings in `src/figextract/`. Modules in pipeline order:
 ```{toctree}
 :hidden:
 
+paths
 specs
 data_gen
 plotting

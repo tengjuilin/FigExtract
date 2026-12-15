@@ -15,10 +15,10 @@ The first estimate is `a-priori` and prints a warning. If it looks acceptable, a
 ## 2. Check the pilot
 
 ```bash
-uv run python -m figextract.export logs/adhoc --out results/adhoc --per-model --model <model>
+uv run python -m figextract.export data/run_logs/adhoc --out data/run_results/adhoc --per-model --model <model>
 ```
 
-In `samples.parquet`, check that `parsed` is 1 and `coverage` is 1 for nearly every row, and look at `output_tokens`. If answers are not parsed, inspect them with `uv run inspect view --log-dir logs/adhoc` before going further: the fix may be in the parser, and re-scoring is free (`uv run python -m figextract.rescore logs/adhoc`).
+In `samples.parquet`, check that `parsed` is 1 and `coverage` is 1 for nearly every row, and look at `output_tokens`. If answers are not parsed, inspect them with `uv run inspect view --log-dir data/run_logs/adhoc` before going further: the fix may be in the parser, and re-scoring is free (`uv run python -m figextract.rescore data/run_logs/adhoc`).
 
 If OpenRouter rejects the reasoning setting, try another effort with `--reasoning low`.
 
@@ -29,7 +29,7 @@ Now the estimate is `[measured]` from the pilot:
 ```bash
 uv run python -m figextract.run --phase full --models openrouter/<provider>/<model>
 uv run python -m figextract.run --phase full --models openrouter/<provider>/<model> --yes
-uv run python -m figextract.export logs/full/<provider>:<model>@minimal --out results/full --per-model
+uv run python -m figextract.export data/run_logs/full/<provider>:<model>@minimal --out data/run_results/full --per-model
 ```
 
 `--phase full` is not limited by the spend cap, so read the estimate before adding `--yes`. To make the model part of the default set, add it to `configs/models.yaml`:
@@ -40,7 +40,7 @@ models:
     reasoning_effort: minimal
 ```
 
-The meta-analysis notebooks pick up every folder under `results/full/`. For plots that use model metadata (open weights, release date), refresh `configs/model_meta.yaml` from OpenRouter:
+The meta-analysis notebooks pick up every folder under `data/run_results/full/`. For plots that use model metadata (open weights, release date), refresh `configs/model_meta.yaml` from OpenRouter:
 
 ```bash
 uv run python -m figextract.budget meta

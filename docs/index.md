@@ -30,7 +30,7 @@ Estimate the cost of the full benchmark, run it, and export the results:
 ```bash
 uv run python -m figextract.run --phase full          # estimate only
 uv run python -m figextract.run --phase full --yes    # run
-uv run python -m figextract.export logs/full --out results/full --per-model
+uv run python -m figextract.export data/run_logs/full --out data/run_results/full --per-model
 ```
 
 New to FigExtract? Start with the tutorial {doc}`tutorials/first-run`.
@@ -81,8 +81,8 @@ The documentation sources are plain Markdown in `docs/` of the repository; every
 
 - Use `uv` (`uv sync`, `uv run ...`). Never print or commit `OPENROUTER_API_KEY`.
 - Run `figextract.run` without `--yes` first; it only estimates cost.
-- Re-scoring after parser or scorer changes is free: `uv run python -m figextract.rescore logs/<dir>`. Never re-run models for that.
-- `data/`, `logs/` and `results/` are generated and gitignored.
+- Re-scoring after parser or scorer changes is free: `uv run python -m figextract.rescore data/run_logs/<dir>`. Never re-run models for that.
+- `data/` (`figures/`, `run_logs/`, `run_results/`) is generated and gitignored.
 - Design decisions are recorded in `CLAUDE.md` at the repository root and summarized in {doc}`user-guide/design`.
 
 ```{toctree}

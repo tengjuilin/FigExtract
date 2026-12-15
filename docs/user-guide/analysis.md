@@ -9,7 +9,7 @@ uv run python notebooks/meta_analysis/run.py [01 07 ...]
 
 ## Exported tables
 
-`figextract.export` writes one folder per model setting, `results/<root>/<model>@<effort>/`, for example `results/full/anthropic:claude-sonnet-5.5@minimal/`:
+`figextract.export` writes one folder per model setting, `data/run_results/<root>/<model>@<effort>/`, for example `data/run_results/full/anthropic:claude-sonnet-5.5@minimal/`:
 
 | File | One row per | Key columns |
 | --- | --- | --- |

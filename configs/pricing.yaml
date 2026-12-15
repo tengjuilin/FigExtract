@@ -1,3 +1,8 @@
+openrouter/anthropic/claude-fable-5.2:
+  input: 8.0
+  input_cache_read: 0.19999999999999998
+  input_cache_write: 10.0
+  output: 40.0
 openrouter/anthropic/claude-haiku-5.5:
   input: 0.09999999999999999
   input_cache_read: 0.01
@@ -14,10 +19,10 @@ openrouter/anthropic/claude-sonnet-5.5:
   input_cache_write: 2.5
   output: 10.0
 openrouter/deepseek/deepseek-v4.1-flash-1017:
-  input: 0.15
-  input_cache_read: 0.003
+  input: 0.045
+  input_cache_read: 0.0025
   input_cache_write: 0.0
-  output: 0.6
+  output: 0.25
 openrouter/google/gemini-3-flash-preview:
   input: 0.5
   input_cache_read: 0.049999999999999996
@@ -34,15 +39,43 @@ openrouter/google/gemini-3.8-flash:
   input_cache_write: 0.0416666666666667
   output: 4.125
 openrouter/google/gemini-4-argon:
-  input: 2.0
-  input_cache_read: 0.09999999999999999
-  input_cache_write: 0.1875
-  output: 10.0
+  input: 4.0
+  input_cache_read: 0.2
+  input_cache_write: 0.375
+  output: 20.0
+  reprice: true
+openrouter/google/gemini-4-carbon:
+  input: 4.0
+  input_cache_read: 0.2
+  input_cache_write: 0.375
+  output: 20.0
+  reprice: true
+openrouter/google/gemini-4-hydrogen:
+  input: 1.5
+  input_cache_read: 0.075
+  input_cache_write: 0.0833333333333333
+  output: 7.5
+openrouter/google/gemini-4-neon:
+  input: 3.0
+  input_cache_read: 0.15
+  input_cache_write: 0.0833333333333333
+  output: 15.0
 openrouter/google/gemma-4-31b-it:
   input: 0.19999999999999998
   input_cache_read: 0.0
   input_cache_write: 0.0
   output: 0.39999999999999997
+openrouter/meta/muse-ember:
+  input: 0.09999999999999999
+  input_cache_read: 0.004
+  input_cache_write: 0.125
+  output: 0.5
+openrouter/meta/muse-ember-1.1:free:
+  input: 0.07
+  input_cache_read: 0.002
+  input_cache_write: 0.0
+  output: 0.35
+  reprice: true
 openrouter/meta/muse-spark-1.3:
   input: 1.25
   input_cache_read: 0.15
@@ -59,20 +92,20 @@ openrouter/meta/muse-wonder:
   input_cache_write: 0.0
   output: 20.0
 openrouter/minimax/minimax-m3.1-flash:
-  input: 0.15
-  input_cache_read: 0.015
+  input: 0.075
+  input_cache_read: 0.0075
   input_cache_write: 0.0
-  output: 0.6
+  output: 0.3
 openrouter/moonshotai/kimi-k3:
-  input: 0.19999999999999998
-  input_cache_read: 0.19
+  input: 0.192
+  input_cache_read: 0.182
   input_cache_write: 0.0
-  output: 20.0
+  output: 15.9
 openrouter/moonshotai/kimi-k3.1-pro:
-  input: 2.0
-  input_cache_read: 0.19999999999999998
+  input: 0.253
+  input_cache_read: 0.18
   input_cache_write: 0.0
-  output: 10.0
+  output: 8.1
 openrouter/openai/gpt-6-astra:
   input: 10.0
   input_cache_read: 1.0
@@ -93,11 +126,32 @@ openrouter/openai/gpt-6.1-terra:
   input_cache_read: 0.049999999999999996
   input_cache_write: 1.25
   output: 5.0
+openrouter/openai/gpt-6.2-astra:
+  input: 8.0
+  input_cache_read: 0.39999999999999997
+  input_cache_write: 10.0
+  output: 40.0
+openrouter/openai/gpt-6.2-sol:
+  input: 2.0
+  input_cache_read: 0.09999999999999999
+  input_cache_write: 2.5
+  output: 10.0
+openrouter/openai/gpt-6.3-astra:
+  input: 8.0
+  input_cache_read: 0.39999999999999997
+  input_cache_write: 10.0
+  output: 40.0
 openrouter/qwen/qwen3.8-omni-flash:
   input: 0.15
   input_cache_read: 0.016
   input_cache_write: 0.0
   output: 0.47
+openrouter/tencent/hy4-flash:
+  input: 0.07
+  input_cache_read: 0.003
+  input_cache_write: 0.0
+  output: 0.281
+  reprice: true
 openrouter/x-ai/grok-4.7:
   input: 2.0
   input_cache_read: 0.5
@@ -109,7 +163,7 @@ openrouter/xiaomi/mimo-v2.6-flash:
   input_cache_write: 0.0
   output: 0.28
 openrouter/z-ai/glm-5.3-flash:
-  input: 0.15
-  input_cache_read: 0.03
+  input: 0.105
+  input_cache_read: 0.02
   input_cache_write: 0.0
-  output: 0.5
+  output: 0.33999999999999997

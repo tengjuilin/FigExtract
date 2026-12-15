@@ -19,8 +19,6 @@ archive/
 
 # generated benchmark data, eval logs, exported results
 data/
-logs/
-results/
 .venv/
 *.egg-info/
 
@@ -35,3 +33,5 @@ notebooks/meta_analysis/pdf/
 
 # Sphinx build output
 docs/_build/
+
+pdf/

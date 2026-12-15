@@ -6,7 +6,7 @@ A benchmark of how accurately vision-capable LLMs extract numerical values (mean
 
 1. **Figures**: seeded synthetic data are rendered with matplotlib/seaborn, so figures and ground truth are fully deterministic. The task set is a 129-task full factorial: plot kind (bar, mean, line, point, box, violin) × orientation × error bars × raw points × design (simple 10 groups / complex hue groups) × axis (linear / log), plus a pie chart.
 2. **Prompt**: one unified template (`v1_unified`) with explicit statistic definitions and an exact CSV output header. The parser reads the model's CSV reply.
-3. **Scoring**: per value, % error (error / truth) and % screen error (error / axis span; log axes use log10 decades). Success is |% screen error| < 1 %. Success is then summarized as accuracy, precision, recall and F1.
+3. **Scoring**: per value, % relative error (error / truth) and % screen error (error / axis span; log axes use log10 decades). Success is |% screen error| < 1 %. Success is then summarized as accuracy (screen accuracy), precision, recall and F1.
 4. **Benchmark design**: 25 figures × 1 epoch per task at `minimal` reasoning effort and high image detail (3,225 calls per model).
 5. **Analysis**: results are exported to parquet and analyzed in the notebooks under `notebooks/`.
 
@@ -28,7 +28,7 @@ uv run python -m ipykernel install --user --name figextract --display-name "fige
 ## Running the benchmark
 
 ```bash
-# 1. Generate figures and ground truth into data/
+# 1. Generate figures and ground truth into data/figures/
 uv run python -m figextract.generate --all --contact-sheet
 
 # 2. (Optional) run the tests, including an end-to-end run with a mock model ($0)
@@ -39,7 +39,7 @@ uv run python -m figextract.run --phase full
 uv run python -m figextract.run --phase full --yes
 
 # 4. Export logs to parquet (one folder per model setting, <model>@<effort>)
-uv run python -m figextract.export logs/full --out results/full --per-model
+uv run python -m figextract.export data/run_logs/full --out data/run_results/full --per-model
 
 # 5. Choose figures (N) and epochs (E) from the variance components
 uv run python -m figextract.power
@@ -50,8 +50,8 @@ uv run python -m figextract.power
 - **Spend cap**: the $20 cap in `configs/models.yaml` applies only to ad-hoc dev runs, not to `--phase full`, which is uncapped, so check the dry-run estimate first. `uv run python -m figextract.budget status` shows spend.
 - **Ad-hoc runs**: `uv run python -m figextract.run --tasks <task_name> --n-figures 5 --yes`. Task names look like `boxplot_vertical_error_complex_log`.
 - **Ablations**: figure-appearance styles (`--style dpi_75`, `palette_gray`, `sorted_asc`, ...) must be generated first with `generate --style <name>`, then run with `run --style <name>`.
-- **Re-scoring** after parser or scorer changes is free and never needs a model re-run: `uv run python -m figextract.rescore logs/<dir>`.
-- **Browse transcripts**: `uv run inspect view --log-dir logs`.
+- **Re-scoring** after parser or scorer changes is free and never needs a model re-run: `uv run python -m figextract.rescore data/run_logs/<dir>`.
+- **Browse transcripts**: `uv run inspect view --log-dir data/run_logs`.
 
 ## Analysis
 
@@ -70,6 +70,6 @@ uv run python notebooks/meta_analysis/run.py [01 07 ...]
 | `configs/` | models, pricing, model metadata |
 | `notebooks/` | single-task and meta-analysis notebooks |
 | `docs/` | Sphinx documentation (`uv run --group docs sphinx-build -b html docs docs/_build/html`), incl. `releases/dev-history.md` |
-| `data/`, `logs/`, `results/` | generated, gitignored |
+| `data/` (`figures/`, `run_logs/`, `run_results/`) | generated, gitignored |
 
 Design decisions and conventions are recorded in `CLAUDE.md`.

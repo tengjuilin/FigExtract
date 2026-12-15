@@ -21,7 +21,7 @@ Test whether a change in figure appearance changes accuracy. Styled figures use 
 uv run python -m figextract.generate --all --style dpi_75
 ```
 
-Styled data go to `data/_styles/dpi_75/<task>/`.
+Styled data go to `data/figures/_styles/dpi_75/<task>/`.
 
 ## 3. Run the same tasks with and without the style
 
@@ -31,12 +31,12 @@ Keep everything else (model, tasks, figures, image detail) the same. Use a separ
 uv run python -m figextract.run --tasks boxplot_vertical_error violinplot_vertical_error --style dpi_75 --models openrouter/google/gemini-3.8-flash --log-dir style_dpi_75
 ```
 
-Check the estimate, then add `--yes`. If the baseline for these tasks is not in `logs/full/`, run it the same way without `--style`.
+Check the estimate, then add `--yes`. If the baseline for these tasks is not in `data/run_logs/full/`, run it the same way without `--style`.
 
 ## 4. Compare
 
 ```bash
-uv run python -m figextract.export logs/style_dpi_75 --out results/style_dpi_75 --per-model
+uv run python -m figextract.export data/run_logs/style_dpi_75 --out data/run_results/style_dpi_75 --per-model
 ```
 
 ```python
@@ -44,8 +44,8 @@ import pandas as pd
 
 key = ["Experiment", "Image ID", "Group X", "Group Hue", "Stat"]
 m = "google:gemini-3.8-flash@minimal"
-base = pd.read_parquet(f"results/full/{m}/values_long.parquet")
-styled = pd.read_parquet(f"results/style_dpi_75/{m}/values_long.parquet")
+base = pd.read_parquet(f"data/run_results/full/{m}/values_long.parquet")
+styled = pd.read_parquet(f"data/run_results/style_dpi_75/{m}/values_long.parquet")
 paired = base.merge(styled, on=key, suffixes=("_base", "_styled"))
 col = "log Percent Absolute Screen Error"
 (paired[f"{col}_styled"] - paired[f"{col}_base"]).groupby(paired["Experiment"]).mean()

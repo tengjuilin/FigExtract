@@ -16,11 +16,11 @@ Simple designs use `seed=img_idx`; replicate/complex designs use `img_idx*100+6`
 
 ## Metrics
 
-Per value: % error = error / truth; % screen error = error / axis span (linear 0–100; pie 100 pp; log axes in log10 decades). Missing groups lower `coverage`; parse failures give `parsed`=0 and NaN errors.
+Per value: % relative error = error / truth; % screen error = error / axis span (linear 0–100; pie 100 pp; log axes in log10 decades). Missing groups lower `coverage`; parse failures give `parsed`=0 and NaN errors.
 
 ## Success classification
 
-Success is |% screen error| < 1 %. Per truth value: TP = reported and successful, FP = reported and not, FN = missing. With no true negatives, accuracy = TP / (TP + FP + FN). See {mod}`figextract.classify`.
+Success is |% screen error| < 1 %. Per truth value: TP = reported and successful, FP = reported and not, FN = missing. With no true negatives, accuracy = TP / (TP + FP + FN). Under this default criterion it is called **screen accuracy**; the same quantity with success = |% relative error| < 1 % is **relative accuracy**. See {mod}`figextract.classify`.
 
 ## Prompt and parser
 
@@ -28,4 +28,4 @@ One prompt, `v1_unified`, with explicit statistic definitions and an exact CSV h
 
 ## Result layout
 
-One folder per model setting, `logs/<root>/<model>@<effort>/` and `results/<root>/<model>@<effort>/`. Root `full` is the benchmark; `reasoning` holds reasoning-effort sensitivity runs.
+One folder per model setting, `data/run_logs/<root>/<model>@<effort>/` and `data/run_results/<root>/<model>@<effort>/`. Root `full` is the benchmark; `reasoning` holds reasoning-effort sensitivity runs.
