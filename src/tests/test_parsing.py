@@ -103,3 +103,11 @@ def test_fence_without_language_and_longest_fence():
 def test_unparseable_inputs():
     for text in ["", None, "no table here", "Group\nA\n"]:
         assert not parse_completion(text, SIMPLE_ERR).ok
+
+
+def test_na_like_labels_kept_verbatim():
+    """Group labels such as "None" or "NA" (real figures) are labels, not missing values."""
+    spec = get_spec("barplot_vertical_complex")
+    df = parse_completion("Group X,Group Hue,Mean\nNone,Stress,36\nAdvice,NA,1", spec).df
+    assert df["Group X"].tolist() == ["NONE", "ADVICE"]
+    assert df["Group Hue"].tolist() == ["STRESS", "NA"]

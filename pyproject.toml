@@ -16,6 +16,7 @@ dependencies = [
     "pyyaml",
     "python-dotenv",
     "requests",
+    "openpyxl>=3.1.5",
 ]
 
 [dependency-groups]

@@ -130,7 +130,7 @@ def parse_completion(text: str, spec: TaskSpec) -> ParseResult:
     if not csv_text:
         return ParseResult(None, False, "no CSV content found")
     try:
-        df = pd.read_csv(io.StringIO(csv_text), skipinitialspace=True, dtype=str)
+        df = pd.read_csv(io.StringIO(csv_text), skipinitialspace=True, dtype=str, keep_default_na=False)
     except Exception as e:  # noqa: BLE001
         return ParseResult(None, False, f"read_csv failed: {e}")
     df.columns = [str(c).strip() for c in df.columns]
@@ -140,7 +140,7 @@ def parse_completion(text: str, spec: TaskSpec) -> ParseResult:
     # a hue label "X" would match the "Group X" synonym and swap the label columns. A header has no numbers.
     n_groups = len(spec.group_columns)
     if len(df.columns) == len(spec.columns) and all(_is_number(c) for c in df.columns[n_groups:]):
-        df = pd.read_csv(io.StringIO(csv_text), skipinitialspace=True, dtype=str, header=None,
+        df = pd.read_csv(io.StringIO(csv_text), skipinitialspace=True, dtype=str, keep_default_na=False, header=None,
                          names=spec.columns)
         mapping = {c: c for c in spec.columns}
         notes.append("headerless CSV; positional column mapping")

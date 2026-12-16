@@ -8,6 +8,7 @@ Reference for using FigExtract: what it measures, how to install it, how to run 
 | {doc}`installation` | install FigExtract, set the API key, register the Jupyter kernel, build these docs |
 | {doc}`running` | generate figures, estimate cost, run models, export and re-score results |
 | {doc}`analysis` | find the exported tables and the analysis notebooks |
+| {doc}`real-figures` | run and analyse the real-figure benchmark: benchmark set, 5 % rule, order matching |
 | {doc}`design` | look up a design decision (tasks, log axes, seeds, metrics, success, result layout) |
 
 ```{toctree}
@@ -17,5 +18,6 @@ overview
 installation
 running
 analysis
+real-figures
 design
 ```
