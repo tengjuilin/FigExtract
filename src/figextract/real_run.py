@@ -13,7 +13,7 @@ Usage::
 Logs go to data/run_logs/<log-dir>/<model>@<effort>/ (default log dir `real`); export with
 `python -m figextract.real_export`. The project-wide dev cap is not applied (the ledger already exceeds it
 with the benchmark); instead this run refuses when its own estimate exceeds --max-usd, and every sample
-has the per-sample cost_limit from configs/models.yaml.
+has a per-figure cost limit (`--cost-limit`, default REAL_COST_LIMIT = $1.00; relaxed from configs/models.yaml).
 """
 
 from __future__ import annotations
@@ -32,6 +32,9 @@ from .real_tasks import DATASET_MARKER, load_figures
 DEFAULT_MODELS = ["openrouter/openai/gpt-6.2-sol"]
 # real crops are larger than the synthetic 640x480 figures; scale the synthetic per-call estimate by this
 REAL_TOKEN_FACTOR = 2.0
+# per-figure cost limit for real runs (user decision 2026-12-16: relaxed from the dev-wide
+# per_sample_cost_limit_usd = 0.10 in configs/models.yaml, which cut off a long GPT-6.2 Astra answer)
+REAL_COST_LIMIT = 1.00
 
 
 def answered_figures(folder) -> set[str]:
@@ -60,6 +63,8 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="at most N figures per Experiment (pilot)")
     ap.add_argument("--image-detail", choices=["auto", "low", "high"], default="high")
     ap.add_argument("--max-connections", type=int, default=10)
+    ap.add_argument("--cost-limit", type=float, default=REAL_COST_LIMIT,
+                    help=f"per-figure cost limit in US$ (default {REAL_COST_LIMIT})")
     ap.add_argument("--max-usd", type=float, default=10.0, help="refuse if this run's estimate exceeds it")
     ap.add_argument("--log-dir", help="under data/run_logs/ (default: real, or real_mock for mockllm)")
     ap.add_argument("--yes", action="store_true", help="actually run (otherwise estimate only)")
@@ -123,7 +128,7 @@ def main() -> None:
     from .export import organize_logs
     from .real_tasks import figextract_real
 
-    cost_limit = None if mock else budget.load_config()["per_sample_cost_limit_usd"]
+    cost_limit = None if mock else args.cost_limit
     task_objs = []
     for m in args.models:
         model = get_model(m, config=GenerateConfig(reasoning_effort=args.reasoning, max_connections=args.max_connections))

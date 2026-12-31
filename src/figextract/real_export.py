@@ -40,7 +40,7 @@ from .export import (
 )
 from .parsing import parse_completion
 from .paths import LOGS_DIR, RESULTS_DIR
-from .real_tasks import META_COLS, figure_spec, order_value_errors
+from .real_tasks import META_COLS, figure_spec, order_value_errors, real_value_errors
 
 SUCCESS_SCREEN = 1.0  # |% screen error| < 1 % = success (classify.DEFAULT)
 SUCCESS_REL = 1.0  # |% relative error| < 1 % = relative success
@@ -107,6 +107,13 @@ def _matched(s, sc, label_values: list[dict]) -> tuple[list[dict], str]:
     return errs.to_dict(orient="records"), "order"
 
 
+def _unanswered(m: dict) -> list[dict]:
+    """Truth values of a figure without an answer, with NaN predictions."""
+    spec = figure_spec(m["experiment"], m.get("Axis Min"), m.get("Axis Max"))
+    empty = pd.DataFrame(columns=[*spec.group_columns, *spec.stats])
+    return real_value_errors(empty, pd.DataFrame(m["truth"]), spec).to_dict(orient="records")
+
+
 def _rows(path) -> tuple[list[dict], list[dict], list[dict]]:
     log = read_eval_log(path)
     model, effort = model_name(log.eval.model), _log_effort(log.eval)
@@ -132,10 +139,15 @@ def _rows(path) -> tuple[list[dict], list[dict], list[dict]]:
         })
         label_values = [v for v in (sc.metadata or {}).get("values", []) if isinstance(v, dict)] if sc else []
         values += _group_rows(meta, label_values)
-        if sc:
+        if sc and label_values:
             mv, how = _matched(s, sc, label_values)
             samples[-1]["match"] = how
             matched += _group_rows(meta, mv, how)
+        else:  # no score or no parsed answer (e.g. per-sample cost limit hit): every truth value is a miss, not left out
+            missed = _unanswered(s.metadata)
+            samples[-1]["match"] = "none"
+            values += _group_rows(meta, missed)
+            matched += _group_rows(meta, missed, "none")
     return values, samples, matched
 
 
