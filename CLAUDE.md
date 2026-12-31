@@ -1,69 +1,76 @@
-# figextract — agent memory & design decisions
+# figextract: agent memory
 
-Benchmark of LLM extraction of numerical values (mean, SD, median, Q1, Q3, pie %) from synthetic scientific figures, built on Inspect (https://inspect.aisi.org.uk/) with models via OpenRouter. See `README.md` for setup and how to run.
+Benchmark of LLM extraction of numerical values (mean, SD, median, Q1, Q3, pie %) from synthetic
+and real scientific figures, built on Inspect (https://inspect.aisi.org.uk/), models via OpenRouter.
+Official project name: **FigExtract**. Setup: `README.md`.
+
+Read the matching file before working in an area:
+- `src/figextract/CLAUDE.md`: module map, benchmark and pipeline design decisions
+- `notebooks/meta_analysis/CLAUDE.md`: notebook contents, conventions, manuscript figure numbering
+- `docs/user-guide/real-figures.md`: real-figure benchmark rules (the reference)
+- `data/figures_real/CLAUDE.md` (gitignored): per-paper extraction notes, add-a-paper workflow
+- `docs/releases/dev-history.md`: dev phases, budget ledger, findings, removed conventions
 
 ## Ground rules
-- Python only; `uv` for packages (`uv sync`, `uv run ...`). Python 3.12.
+- Python 3.12 only; `uv` for packages (`uv sync`, `uv run ...`).
 - **Never commit or print the API key.** `OPENROUTER_API_KEY` lives in `.env` (gitignored).
-- **Spend cap ($20, `configs/models.yaml`) is dev-only**: it and the per-sample `cost_limit` apply to ad-hoc runs (counted from logs under `data/run_logs/`), NOT to `--phase full`, which is uncapped. Still dry-run first (`run` without `--yes`) to see the estimate; `python -m figextract.budget status`.
-- `archive/` (gitignored) holds the original per-task notebooks — read-only reference.
-- `data/` is generated and gitignored: `data/figures_synthetic/` (figures + truth), `data/run_logs/` (eval logs), `data/run_results/` (exported parquet); paths are defined once in `src/figextract/paths.py`. Figures are deterministic from seeds.
-- Re-scoring after parser/scorer changes is free: `python -m figextract.rescore data/run_logs/<dir>`. Never re-run models for that.
+- **Dry-run first** (`run` without `--yes`) to see the cost estimate. The $20 cap
+  (`configs/models.yaml`) and per-sample `cost_limit` cover ad-hoc runs only (counted from
+  `data/run_logs/`); `--phase full` is **uncapped**.
+- **Never re-run models after parser/scorer changes**; re-scoring is free (`figextract.rescore`).
+- `data/` is generated and gitignored: `figures_synthetic/` (figures + truth, deterministic from
+  seeds), `run_logs/` (eval logs), `run_results/` (parquet). Paths are defined once in `paths.py`.
+- `archive/` (gitignored) holds the original per-task notebooks; read-only reference.
+- Notebooks stay output-free in git.
 - Delegate mechanical/porting work to Sonnet subagents; keep design/scoring decisions here.
 
-## Layout
-`src/figextract/`: `paths.py` (ROOT, `data/figures_synthetic`, `data/run_logs`, `data/run_results`) · `specs.py` (TaskSpec registry, 129-task factorial) · `data_gen.py` (seeded data + truth) · `plotting.py` (renderers; `draw` returns fig/ax, `render` saves) · `style.py` (figure-style ablations) · `generate.py` (CLI, contact sheet) · `prompts.py` · `parsing.py` · `scoring.py` (scorer, metrics, epoch reducer) · `classify.py` (success → accuracy/precision/recall/F1) · `tasks.py` (Inspect `@task figextract`) · `budget.py` (pricing, ledger) · `run.py` (runner, phase `full` or ad-hoc `--tasks`) · `rescore.py` · `export.py` (logs → parquet) · `power.py` (variance components → N/E) · real-figure benchmark (`data/figures_real`, see `data/figures_real/CLAUDE.md`), kept separate from the synthetic runner: `real_import.py`, `real_tasks.py`, `real_select.py` (benchmark set: Experiments with ≤ 30 figures use all, larger ones one figure per colour-style group), `real_run.py`, `real_export.py`, `real_human_panel.py` (human panel: 40 figures in `data/figures_real/human`, extracted by one rater; processed and scored against the models in `data/run_human_real`); real-data analyses use order matching and the **5 % rule** (user decisions; `real_export.add_rule5`, defined in `data/figures_real/CLAUDE.md`). Tests: `src/tests/`. `configs/`: `models.yaml` (models, cap), `pricing.yaml` (generated), `model_meta.yaml`.
-
-`notebooks/`: `data-analysis.ipynb` (set `TASK`) and `meta_analysis/` (cross-task, split by topic for render speed, numbered 00–12, plus `figures_*`; `12_real_figures` = real-figure benchmark (`data/run_results/real` values_matched, `Selected`, + human panel `data/run_human_real`): figures 2–4 of `figures_*` (screen and relative) and `11`-style tables, each in 4 versions = scope (all 674 figures, models only: no human, user decision / human panel: models + human on the human's 40) × filter (all values / 5 % rule); blank-truth rows dropped, truth = 0 left out of relative metrics, missing = miss; figures shown inline only, no PDF export; `11_statistics` = per-model summary tables (relative and screen criterion, human included, blank where not applicable): accuracy % for all / central / spread (SD, Q1, Q3) values, error min / Q1 / median / Q3 / max, total cost, median input and output tokens and median `latency_s` per figure; `10_mistake_analysis` = extreme mistakes of the top-ranked model (`MODEL = None` → best median |% screen error|; failures = |% screen error| ≥ 1 %): figures re-drawn with `plotting.draw` (same pixels as the benchmark PNGs) and truth (green) / model (red) values overlaid in data coordinates; galleries of worst single values, worst figures (mean error over all values) and one example per mistake category (rule-based: SD as bar endpoint / full bar, other stat of the group, neighbouring group, decade slip, linear reading of log axis, unexplained; candidate within 0.5 % screen error) with a chance baseline (same errors moved to image ID + 1); `drop_successes` in `meta_common` gives the failure-only boxplots; `04a` = rounding, precision and tick snapping with screen-resolution nulls, supersedes the raw-decimals view of `04`; `08_human_comparison` = each model vs the human value by value on the human's figures, never pooled over models: LLM win rate (smaller |% screen error|; ties ½, model-missing = LLM loss) per model, model × stat and model × design-factor heatmaps (factor contrasts, axis × stat), median fold human/model error; pie only in the plot-kind panel; `09_reasoning` = effort sweep, reads `[data/run_results/full, data/run_results/reasoning]`, analyses every model with >1 effort (paired vs its lowest effort); `figures_screen_error` / `figures_relative_error` = multi-panel paper figures under each metric, figure 1 reserved for an overview, PDFs in `pdf/`, gitignored, named by manuscript figure number + metric suffix: relative = 2 (error / accuracy per model), 3 (parity), 4 (cost), 5 (reasoning), 6 (design factors), S2 (accuracy vs error), S6 (plot type); screen = S1, S4, S5, S8 (as 2, 4, 5, 6), S3 (as S2), S7 (as S6), S10 (annotated decimals, selected models), S11–S14 (all models, exported by `04_decimals`); `_rel_vs_screen` = S9 (factor contrasts); `_old` = not in the manuscript). Each meta notebook sets `RESULTS`/`PROMPT`/`EXPERIMENTS`, shows factor names and levels through `mc.factor_name` / `mc.level_name` (`Design` simple / complex → "Grouping structure" One-factor / Two-factor; display only), calls `mc.load(...)` from the shared `meta_common.py` (01–04, 07, `figures_*` then `mc.add_human()`: the human extraction from `00_human` as Model Settings "Human", ranked with the models; `mc.load_results` then appends it to values_long/samples; excluded from cost/tokens, metadata and reasoning, i.e. 05/06/09), then explicitly imports the helpers and data-dependent names it uses — after `load`, which sets them — so IDEs resolve every name. `run.py` executes them headless and exports `html/<name>.html` (gitignored; the .ipynb stay output-free).
-
-## Environment setup
-`uv venv` alone creates an EMPTY venv — always run `uv sync` afterwards (or just `uv run ...`, which syncs). Notebooks use the Jupyter kernel `figextract` ("figextract (uv)", pinned in notebook metadata), which runs `.venv/bin/python3`; (re)register it after recreating the venv with `uv sync && uv run python -m ipykernel install --user --name figextract --display-name "figextract (uv)"`. If `import figextract` fails in the kernel, macOS may have hidden the editable `.pth` (`ls -lO .venv/lib/python3.12/site-packages/*.pth`); fix with `uv sync --reinstall-package figextract`.
-
-## Workflow
+## Commands
 ```bash
 uv run python -m figextract.generate --all --contact-sheet
-uv run pytest                                                  # incl. mockllm end-to-end ($0)
-uv run python -m figextract.run --phase full                   # estimate; add --yes to run
-uv run python -m figextract.export data/run_logs/full --out data/run_results/full --per-model   # likewise data/run_logs/reasoning -> data/run_results/reasoning
-uv run python -m figextract.power                              # N/E recommendation
-uv run python -m figextract.real_run --models M                # real figures: dry run (benchmark set, estimate); add --yes, --max-usd X if needed
-uv run python -m figextract.real_run --models M --only-missing --max-connections 2 --yes   # finish a run cut short (OpenRouter 402)
-uv run python -m figextract.real_export                        # data/run_logs/real -> data/run_results/real
-uv run python notebooks/meta_analysis/run.py [01 07 ...]       # meta-analysis notebooks -> html/
+uv run pytest                                      # incl. mockllm end-to-end ($0)
+uv run python -m figextract.run --phase full       # estimate; add --yes to run
+uv run python -m figextract.budget status          # dev spend against the cap
+uv run python -m figextract.rescore data/run_logs/<dir>
+# export: likewise data/run_logs/reasoning -> data/run_results/reasoning
+uv run python -m figextract.export data/run_logs/full --out data/run_results/full --per-model
+uv run python -m figextract.power                  # N/E recommendation
+
+# Real figures: dry run on the benchmark set; add --yes, and --max-usd X if needed
+uv run python -m figextract.real_run --models M
+# Finish a run cut short (OpenRouter 402)
+uv run python -m figextract.real_run --models M --only-missing --max-connections 2 --yes
+uv run python -m figextract.real_export            # data/run_logs/real -> data/run_results/real
+
+uv run python notebooks/meta_analysis/run.py [01 07 ...]           # notebooks -> html/
 uv run inspect view --log-dir data/run_logs
+uv run --group docs sphinx-build -b html docs docs/_build/html     # docs (gitignored output)
 ```
 
-## Design decisions
-- **Result layout**: one folder per model setting, `data/run_logs/<root>/<model>@<effort>/` and `data/run_results/<root>/<model>@<effort>/`, `<model>` = API name with `:` for `/` and OpenRouter's `:free` suffix dropped (also in the export's `Model`; pricing stays keyed by the API id, e.g. `openrouter/meta/muse-ember-1.1:free`), `<effort>` = reasoning effort (`model_dir`: `openrouter/google/gemini-3.8-flash`, `minimal` → `google:gemini-3.8-flash@minimal`). Roots: `full` = the benchmark (all `@minimal`); `reasoning` = reasoning-effort sensitivity runs (`run --phase full --reasoning high --log-dir reasoning`), kept out of `full` so main notebooks show one row per model. `run --phase full` files only its own logs (concurrent runs into one root are safe); otherwise `export --organize data/run_logs/<dir> --into data/run_logs/<root>`. Notebooks and `power` read all folders via `load_results` (`RESULTS` defaults to `data/run_results/full`; a list of roots is concatenated, e.g. `[data/run_results/full, data/run_results/reasoning]`); re-export one setting by pointing `export` at its log folder.
-- **Tasks** = full factorial (129 = 128 + pie), named `{kind}plot_{orientation}[_error][_point][_complex][_log]`: kind {bar, mean, line, point, box, violin} × orientation {vertical, horizontal} × error bars × raw points (swarm) × grouping structure {one-factor = 10 groups, two-factor = 3×3 hue (5×3 for pointplot); `simple` / `complex` in the code, the `Design` column and task names} × axis {linear, log}. Excluded: mean/box/violin without error (bars/whiskers/quartiles are intrinsic), pointplot with raw points (convention). Counts: bar 32, line 32, mean/point/box/violin 16 each. Only canonical names are accepted (`ARCHIVE_CODED` marks tasks with archive generation code). One-factor design with neither error nor points uses one value per group; anything showing replicates uses 20 replicates. Export carries the factor columns (`Plot Kind, Orientation, Error Bars, Raw Points, Design, Axis`). Lineplots are drawn manually (ax.errorbar, dodged to match swarmplot).
-- **Log axes** (1e-2..1e2, 4 decades): truth is the ARITHMETIC mean ± SD (user decision). The renderer sets the log scale AFTER the aggregate plot — seaborn aggregates in log space (geometric mean) if the axis is already log, e.g. `log_scale=True`. Swarm is drawn after the scale. Replicate data are lognormal per group (median loguniform 0.2–20, log-SD U(0.2,0.5)) so all points are on-axis and Mean − SD > 0 (tested). Violins on log: `cut=0, density_norm="width"`. Prompt SD definition is log-specific (bars look asymmetric).
-- **Seeds**: simple designs `seed=img_idx`; replicate/complex `img_idx*100+6` (archive). Figures 0–19 match archive data; same seed across plot types → paired comparisons across chart types.
-- **Truth**: sample stats (mean, SD ddof=1, linear quartiles) = what seaborn/matplotlib draws.
-- **Metrics** per value (display names: |% relative error|, |% screen error|): % relative error = err/truth (column `Percent Error`); % screen error = err/axis span (linear 0–100; pie 100 pp; **log axes in log10 decades**: (log10 pred − log10 truth) / decades of the axis, e.g. pred 1e4, true 2e4, axis 1e3..1e5 → −0.301/2; applied to the SD value itself for SD). Missing groups → `coverage`; parse failure → `parsed`=0 and NaN errors (nan-aware metrics/reducer).
-- **Prompt**: `v1_unified`, the only prompt — one template, explicit stat definitions ("SD = half-length of the error bar, not the endpoint"), exact CSV header.
-- **Parser** anchors on the last line that looks like the expected header (models sometimes reason in comma-laden prose before the CSV). Endpoint columns used only if explicitly named.
-- **Benchmark design**: N=25 figures × E=1 epoch per task, reasoning `minimal` (3,225 calls/model). E=1 means run-to-run variability is NOT measurable in the main benchmark; it is to be quantified by a top-model sensitivity study (3 epochs). Other sensitivity analyses (prompt, reasoning curve, figure appearance, resolution) are likewise for top models only.
-- **Time to result**: exported per sample in `samples.parquet` — `latency_s` (sum of model-call working time = API round-trip; primary time metric), `working_time_s`, `total_time_s` (wall clock incl. queueing under `max_connections`; NOT comparable across runs), `output_tps`, `retries`, `cache_hit` (exclude hits). Latency depends on OpenRouter provider routing/load and time of day — for a fair timing comparison run models interleaved in the same session with a fixed `--max-connections`.
-- **Concurrency**: `run.py` submits every (model × task × prompt) as ONE `inspect_eval` call (`build_tasks`, `task_with(model=…)`): models run in parallel, each with its own pool of `--max-connections` (default 10, per model), and `--max-tasks` defaults to all tasks. Reasoning effort sits on the model's GenerateConfig, so logs record it in `model_generate_config`. Budget is guarded pre-flight and by per-sample `cost_limit`.
-- **Cost estimate** (`budget.estimate_cost`): per-task mean tokens (incl. cache read/write) from logs of the same model × effort × style × image detail, at current prices; relaxes detail, then style, then effort (output rescaled by `EFFORT_SCALE`). Exact for re-runs; ~0.75–1.9× for an unmeasured effort; a model with no logs falls back to a-priori constants and can be off >5× (output tokens at `minimal` vary ~100× across models) — pilot it first.
-- **Reasoning**: OpenRouter rejects `reasoning_effort=none` for some models ("Reasoning is mandatory"); `minimal` is the lowest setting that works for all configured models.
-- **Max tokens = 2^16** (`DEFAULT_MAX_TOKENS` in tasks.py): reasoning models can burn thousands of tokens before the CSV; billing is per token used.
-- **Image detail = high** (`image_detail` task arg / `--image-detail`, default for all models): GPT's `auto` billed ~half the image tokens of other models. Logged as `Image Detail` in the export.
-- **Figure-style ablations** (`style.py`, `FigureStyle`): dpi, fig_scale/figsize, marker_scale/marker, palette, sort_groups (asc/desc), n_groups, n_hue. `baseline` = benchmark figures. Presets in `STYLES` (dpi_*, size_*, marker_*, palette_*, sorted_*, groups_*, hue_2); styled data in `data/figures_synthetic/_styles/<style>/<task>/` (same seeds → paired with baseline). Use `generate --style X`, `run --style X --image-detail ...`; export has `Style`/`Image Detail` columns. Sorting relabels groups so means are monotone along A, B, C...
-- **Success classification** (`classify.py`, meta-analysis notebook 07): success = |% screen error| < 1 % alone (`classify.DEFAULT`, user decision; |% relative error| is not used because truth < axis span makes |% relative error| > |% screen error|, which rewards large true values and over-penalises log axes). Per truth value: TP = reported & success, FP = reported & not, FN = missing (incl. unparsed/errored samples, counted from `samples`). No TN → Accuracy = TP/(TP+FP+FN). Recall ≈ 1 (coverage ~100 %), so accuracy ≈ precision. Naming: accuracy under the default criterion is **screen accuracy**; under |% relative error| < 1 % (`figures_relative_error`, `ACC_CRITERIA`) it is **relative accuracy**. Sensitivity grid: thresholds {0.1, 0.25, 0.5, 1, 2, 5} % for screen alone, relative error alone, and screen × relative error with AND / OR.
+## Decisions not to change without asking
+- **Truth** is what the figure draws: sample mean, SD (ddof=1), linear quartiles. On log axes it is
+  the ARITHMETIC mean ± SD.
+- **Success** = |% screen error| < 1 % alone, never relative error. Accuracy under this criterion is
+  **screen accuracy**; under |% relative error| < 1 % it is **relative accuracy**.
+- **Benchmark** = 129 tasks × 25 figures × 1 epoch, reasoning `minimal`, image detail `high`, prompt
+  `v1_unified` (the only prompt). Run-to-run variability is not measurable at 1 epoch.
+- **Result roots**: `full` = benchmark, all `@minimal`; `reasoning` = effort sweeps, kept out of
+  `full` so the main notebooks show one row per model.
+- **Real figures**: order matching and the **5 % rule**; missing values count as misses; truth `SD`
+  = drawn error-bar arm whatever the bar is (analyse by `Error Bar Type`, never convert).
 
-## Real-figure benchmark
-Rules are in `docs/user-guide/real-figures.md` (tracked; the reference) — user decisions 2026-12-15, change only on purpose:
-- **Benchmark set** (`real_select`): per Experiment, ≤ 30 figures → all; > 30 → first figure (natural PNG-stem order) of each colour-style group = same paper × Experiment × `Error Bar Type`, colour-histogram cosine ≥ 0.95. `real_run` runs only the set (`--all-figures` for all).
-- **Analyses**: `values_matched` (order matching) filtered on `Selected` & `Rule5 Keep`; missing values count as misses. 5 % rule = drop SD arms < 5 % of the axis, values < 5 % above the axis bottom, truth = 0 (`real_export.add_rule5`).
-- Truth `SD` = drawn error-bar arm whatever the bar is; analyse by `Error Bar Type`, never convert.
-- Per-paper extraction notes and the add-a-paper workflow: `data/figures_real/CLAUDE.md` (gitignored).
+## Key findings (details in `docs/releases/dev-history.md`)
+Log axes and raw points are harder; violin/box are the hardest kinds; reasoning above `minimal` gave no
+accuracy gain; figures buy more precision than epochs.
+
+## Environment
+- `uv venv` alone creates an EMPTY venv; always run `uv sync` afterwards (or just `uv run ...`).
+- Notebooks use the Jupyter kernel `figextract`. After recreating the venv, re-register it:
+  `uv sync && uv run python -m ipykernel install --user --name figextract --display-name "figextract (uv)"`
+- If `import figextract` fails in the kernel, macOS may have hidden the editable `.pth`
+  (`ls -lO .venv/lib/python3.12/site-packages/*.pth`); fix with
+  `uv sync --reinstall-package figextract`.
 
 ## Documentation
-Official project name: **FigExtract**. Docs are Sphinx + pydata-sphinx-theme in `docs/` (MyST markdown; deps in the `docs` group). Top-level sections, one folder each: `user-guide/` (overview, installation, running, analysis, design), `tutorials/` (first-run, add-a-model, style-ablation), `examples/` (figure gallery in `_static/examples/`, prompt/answer/score walk-through, pandas recipes), `api/` (autodoc), `releases/` (release notes, `dev-history.md`). Navbar right side is icons only: search, theme switcher, GitHub (`html_theme_options` in `conf.py`). Build: `uv run --group docs sphinx-build -b html docs docs/_build/html` (output gitignored). Keep narrative pages in sync with this file's design decisions.
-
-## History
-Dev phases P0–P4 (budget ledger, findings, variance pilot, removed conventions) are in `docs/releases/dev-history.md`. Key carry-overs: log axes and raw points are harder; violin/box are the hardest kinds; reasoning above `minimal` gave no accuracy gain; figures buy more precision than epochs.
-
-## Open items
-- Define `y_barplot_horizontal_error_point_complex_rot` (archive meta-analysis lists it; no code; TODO in `specs.py`).
+Sphinx + pydata-sphinx-theme in `docs/` (MyST markdown). One folder per section: `user-guide/`,
+`tutorials/`, `examples/`, `api/` (autodoc), `releases/`. Navbar right side is icons only (search,
+theme switcher, GitHub). Keep narrative pages in sync with the design decisions in these files.
