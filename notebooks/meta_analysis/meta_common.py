@@ -535,11 +535,23 @@ def model_grid(n, ncols=5, size=3.2, **kw):
     return fig, list(axs.flat)  # list: indexing a flatiter moves its iteration position
 
 
+# ---------------------------------------------------------------- displayed names of factors and levels
+# display only: the data keep the column `Design` with values simple / complex (names not listed are shown as they are)
+FACTOR_NAMES = {"Design": "Grouping structure"}
+LEVEL_NAMES = {"simple": "One-factor", "complex": "Two-factor"}
+
+def factor_name(f):
+    return FACTOR_NAMES.get(f, f)
+
+def level_name(v):
+    return LEVEL_NAMES.get(v, v)
+
+
 # ---------------------------------------------------------------- within-model factor contrasts
 # reference -> comparison level per factor (difference = comparison − reference)
 CONTRASTS = {"Orientation": ("vertical", "horizontal"), "Error Bars": (False, True), "Raw Points": (False, True),
              "Design": ("simple", "complex"), "Axis": ("linear", "log")}
-CONTRAST_LABELS = {f: f"{f}\n{c} vs {r}" for f, (r, c) in CONTRASTS.items()}
+CONTRAST_LABELS = {f: f"{factor_name(f)}\n{level_name(c)} vs {level_name(r)}" for f, (r, c) in CONTRASTS.items()}
 DIFF_KINDS = {"absolute": "abs diff (% screen pts)", "relative": "rel diff (%)", "fold": "fold (×)"}
 ALL_MODELS = "all models"
 rng = np.random.default_rng(0)

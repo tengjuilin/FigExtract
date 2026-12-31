@@ -2,9 +2,9 @@
 
 ## Tasks
 
-Full factorial (129 = 128 + pie), named `{kind}plot_{orientation}[_error][_point][_complex][_log]`: kind {bar, mean, line, point, box, violin} × orientation {vertical, horizontal} × error bars × raw points (swarm) × design {simple = 10 groups, complex = 3×3 hue (5×3 for pointplot)} × axis {linear, log}.
+Full factorial (129 = 128 + pie), named `{kind}plot_{orientation}[_error][_point][_complex][_log]`: kind {bar, mean, line, point, box, violin} × orientation {vertical, horizontal} × error bars × raw points (swarm) × grouping structure {one-factor = 10 groups, two-factor = 3×3 hue (5×3 for pointplot); `simple` / `complex` in the code, the `Design` column and task names} × axis {linear, log}.
 
-Excluded: mean/box/violin without error (bars, whiskers and quartiles are intrinsic) and pointplot with raw points (convention). Simple design with neither error nor points uses one value per group; anything showing replicates uses 20 replicates.
+Excluded: mean/box/violin without error (bars, whiskers and quartiles are intrinsic) and pointplot with raw points (convention). One-factor design with neither error nor points uses one value per group; anything showing replicates uses 20 replicates.
 
 ## Log axes
 
@@ -12,7 +12,7 @@ Axis range 1e-2..1e2 (4 decades). Truth is the **arithmetic** mean ± SD. The re
 
 ## Seeds and truth
 
-Simple designs use `seed=img_idx`; replicate/complex designs use `img_idx*100+6`. The same seed across plot types gives paired comparisons across chart types. Truth is the sample statistic drawn by seaborn/matplotlib (mean, SD with ddof=1, linear quartiles).
+One-factor designs without replicates use `seed=img_idx`; replicate and two-factor designs use `img_idx*100+6`. The same seed across plot types gives paired comparisons across chart types. Truth is the sample statistic drawn by seaborn/matplotlib (mean, SD with ddof=1, linear quartiles).
 
 ## Metrics
 

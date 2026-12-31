@@ -4,7 +4,7 @@
 
 First version of the benchmark.
 
-- 129-task full factorial (bar, mean, line, point, box, violin × orientation × error bars × raw points × design × linear/log axis, plus pie).
+- 129-task full factorial (bar, mean, line, point, box, violin × orientation × error bars × raw points × grouping structure (one-factor / two-factor) × linear/log axis, plus pie).
 - One prompt, `v1_unified`, with explicit statistic definitions and an exact CSV header.
 - Scoring by % relative error and % screen error; success classification at |% screen error| < 1 %.
 - Benchmark design: 25 figures × 1 epoch per task at `minimal` reasoning effort and high image detail (3,225 calls per model).

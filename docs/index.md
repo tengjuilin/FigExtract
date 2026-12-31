@@ -2,7 +2,7 @@
 
 **FigExtract** is a benchmark of how accurately vision-capable LLMs extract numerical values (mean, SD, median, Q1, Q3, pie-chart %) from synthetic scientific figures. It is built on [Inspect](https://inspect.aisi.org.uk/), with models called through [OpenRouter](https://openrouter.ai/).
 
-- **129 tasks**: a full factorial of plot kind (bar, mean, line, point, box, violin) × orientation × error bars × raw points × design × linear/log axis, plus a pie chart.
+- **129 tasks**: a full factorial of plot kind (bar, mean, line, point, box, violin) × orientation × error bars × raw points × grouping structure (one-factor / two-factor) × linear/log axis, plus a pie chart.
 - **Deterministic ground truth**: figures are rendered from seeded data, so every figure and its true values can be regenerated exactly.
 - **Screen-scale scoring**: each value is scored as error relative to the axis span; a value counts as a success when it is within 1 % of the axis.
 - **Cost-aware runner**: every run prints a cost estimate first and only calls models with `--yes`.
