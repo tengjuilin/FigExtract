@@ -20,6 +20,12 @@ Generated from the docstrings in `src/figextract/`. Modules in pipeline order:
 | | {mod}`figextract.rescore` | CLI: re-score logs without model calls |
 | Results | {mod}`figextract.export` | CLI: logs → parquet |
 | | {mod}`figextract.power` | CLI: figures (N) and epochs (E) from variance components |
+| Real figures | {mod}`figextract.real_import` | CLI: workbook and plots → figures and truth |
+|  | {mod}`figextract.real_tasks` | the Inspect task and order matching |
+|  | {mod}`figextract.real_select` | CLI: which figures are in the benchmark set |
+|  | {mod}`figextract.real_run` | CLI: real-figure runner |
+|  | {mod}`figextract.real_export` | CLI: logs → parquet, 5 % rule |
+|  | {mod}`figextract.real_human_panel` | CLI: figures for the human extraction |
 
 ```{toctree}
 :hidden:
@@ -40,4 +46,10 @@ run
 rescore
 export
 power
+real_import
+real_tasks
+real_select
+real_run
+real_export
+real_human_panel
 ```

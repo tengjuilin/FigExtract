@@ -8,11 +8,13 @@ FigExtract measures how accurately an LLM reads numbers off a scientific figure.
 4. **Benchmark design**: 25 figures × 1 epoch per task at `minimal` reasoning effort and high image detail (3,225 calls per model).
 5. **Analysis**: results are exported to parquet and analyzed in the notebooks under `notebooks/`.
 
+A separate {doc}`real-figures` benchmark runs the same prompt, parser and metrics on figures from published papers.
+
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `src/figextract/` | task registry, data generation, plotting, prompts, parsing, scoring, runner, export, power analysis |
+| `src/figextract/` | task registry, data generation, plotting, prompts, parsing, scoring, runner, export, power analysis, real-figure benchmark |
 | `configs/` | models, pricing, model metadata |
 | `notebooks/` | single-task and meta-analysis notebooks |
 | `docs/` | this documentation |

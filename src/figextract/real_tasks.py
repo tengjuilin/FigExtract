@@ -3,7 +3,7 @@
 One Inspect task per canonical `Experiment`; its samples are every real figure of that Experiment across
 all imported papers (``data/figures_real/**/output/figures.csv``). Prompt, parser and per-value errors are the
 synthetic benchmark's (`v1_unified`, `parse_completion`, `value_errors`); the only change is the axis:
-|% screen error| uses each figure's own `Axis Min` / `Axis Max` (decades on log axes; pie 100 pp).
+``|% screen error|`` uses each figure's own `Axis Min` / `Axis Max` (decades on log axes; pie 100 pp).
 
 Usage (prefer `python -m figextract.real_run`)::
 

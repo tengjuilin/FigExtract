@@ -10,6 +10,8 @@ A benchmark of how accurately vision-capable LLMs extract numerical values (mean
 4. **Benchmark design**: 25 figures × 1 epoch per task at `minimal` reasoning effort and high image detail (3,225 calls per model).
 5. **Analysis**: results are exported to parquet and analyzed in the notebooks under `notebooks/`.
 
+A separate benchmark on figures from published papers, with ground truth from their source data, is described in [`docs/user-guide/real-figures.md`](docs/user-guide/real-figures.md).
+
 ## Setup
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
@@ -60,13 +62,13 @@ uv run python -m figextract.power
 uv run python notebooks/meta_analysis/run.py [01 07 ...]
 ```
 
-`notebooks/data-analysis.ipynb` analyzes a single task (set `TASK`). `notebooks/meta_analysis/` holds the cross-task notebooks: error boxplots and distributions, task and factor effects, decimals, time/cost/tokens, model metadata, success classification, and bias and consistency.
+`notebooks/data-analysis.ipynb` analyzes a single task (set `TASK`). `notebooks/meta_analysis/` holds the cross-task notebooks: error boxplots and distributions, task and factor effects, decimals, time/cost/tokens, model metadata, success classification, human extraction and comparison, reasoning effort, extreme mistakes, summary statistics, the real-figure benchmark, and multi-panel paper figures.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `src/figextract/` | task registry, data generation, plotting, prompts, parsing, scoring, runner, export, power analysis |
+| `src/figextract/` | task registry, data generation, plotting, prompts, parsing, scoring, runner, export, power analysis, real-figure benchmark |
 | `configs/` | models, pricing, model metadata |
 | `notebooks/` | single-task and meta-analysis notebooks |
 | `docs/` | Sphinx documentation (`uv run --group docs sphinx-build -b html docs docs/_build/html`), incl. `releases/dev-history.md` |

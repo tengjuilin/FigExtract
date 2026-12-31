@@ -50,9 +50,11 @@ RULE_PCT = 5.0  # the 5 % rule (user decision 2026-12-15), see add_rule5
 def add_rule5(v: pd.DataFrame, key: list[str] | None = None, axis_min=None, axis_max=None,
               pct: float = RULE_PCT) -> pd.DataFrame:
     """Flag the values kept by the 5 % rule (user decision): `Rule5 Keep` is False for
+
       - truth = 0 (% relative error undefined; normally also caught by the next two rules);
       - short arms: SD values whose drawn upper arm is < `pct` % of the value axis;
       - near bottom: values less than `pct` % of the axis above its bottom (SD values: their Mean).
+
     Failures (no answer paired with the truth value) are KEPT and count as misses (`Failure` = True).
     Lengths and positions are fractions of the drawn axis (log10 decades on log axes). Adds
     `Axis Position %`, `Arm Length %`, `Failure`, `Rule5 Keep`. Axis ends default to the per-row

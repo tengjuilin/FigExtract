@@ -2,7 +2,7 @@
 
 FigExtract also benchmarks models on **real figures** from published papers, with ground truth computed from each paper's source data. This page is the reference for its rules: which figures enter, how values are scored, and how to run it. These rules are user decisions (2026-12-15); change them only on purpose.
 
-The real-figure benchmark is separate from the synthetic one: its own modules (`real_import`, `real_tasks`, `real_select`, `real_run`, `real_export`), log root `data/run_logs/real/` and result root `data/run_results/real/`. Prompt (`v1_unified`), parser and per-value metrics are the synthetic benchmark's.
+The real-figure benchmark is separate from the synthetic one: its own modules (`real_import`, `real_tasks`, `real_select`, `real_run`, `real_export`, `real_human_panel`), log root `data/run_logs/real/` and result root `data/run_results/real/`. Prompt (`v1_unified`), parser and per-value metrics are the synthetic benchmark's.
 
 ## Data
 
@@ -80,9 +80,25 @@ uv run python -m figextract.real_export                                    # dat
 
 - Always dry-run first. The estimate uses the model's real-figure logs if it has any, else its synthetic logs × 2 (off by 0.5–1.3× in practice).
 - `--max-usd` (default 10) refuses a run whose estimate is higher; raise it on purpose for an expensive model.
-- `--reasoning` (default `minimal`), `--image-detail` (default `high`) and `--max-connections` (default 10) work as in the synthetic runner. Every sample has the per-sample `cost_limit` from `configs/models.yaml`.
+- `--reasoning` (default `minimal`), `--image-detail` (default `high`) and `--max-connections` (default 10) work as in the synthetic runner. `--cost-limit` caps each figure's cost (default $1.00, higher than the `configs/models.yaml` per-sample limit, which cut off long answers).
 - `--limit N` runs the first N figures per Experiment (pilot); `--experiments` restricts to some Experiments; `--all-figures` runs every imported figure instead of the benchmark set.
 - **Interrupted runs.** OpenRouter can refuse requests with error 402 `in_flight_budget_exhausted` when the credit held for in-flight requests exceeds the balance (29 tasks × many connections × large `max_tokens`). Finish the run with
-  `real_run --models M --only-missing --max-connections 2 --yes`: it skips figures this model setting already answered without error. The export keeps the newest answer per figure, so the new answers replace the failed ones.
+  `real_run --models M --only-missing --max-connections 2 --yes`: it skips figures this model setting already answered without error, so it also finishes cost-limited runs. The export keeps the newest answer per figure, so the new answers replace the failed ones.
 
-Logs go to `data/run_logs/real/<model>@<effort>/` and results to `data/run_results/real/<model>@<effort>/`: `values_matched.parquet` (primary), `values_long.parquet` (strict, reference), `samples.parquet` (one row per figure: parsed, tokens, cost, latency, answer) and `summary.txt`. All three parquet files carry `Selected`; `values_matched` carries `Rule5 Keep` and `Failure`.
+Logs go to `data/run_logs/real/<model>@<effort>/` and results to `data/run_results/real/<model>@<effort>/`: `values_matched.parquet` (primary), `values_long.parquet` (strict, reference), `samples.parquet` (one row per figure: parsed, tokens, cost, latency, answer) and `summary.txt`. All three parquet files carry `Selected`; `values_matched` carries `Rule5 Keep` and `Failure`. A figure with no score or no parsed answer counts every truth value as a miss (`Match` = `none`).
+
+## Human panel
+
+One human rater extracted 40 benchmark figures with a plot digitizer, for a paired comparison with the models.
+
+```bash
+uv run python -m figextract.real_human_panel   # panel.csv, templates/ and figures/ in data/figures_real/human/
+```
+
+- Candidates are benchmark-set figures with at most 60 truth values and at least 4 kept by the 5 % rule.
+- Figures are drawn at random (fixed seed) from seven plot-family strata, spread over papers, and never selected on model error.
+- Re-running the command replaces `templates/` and `figures/`.
+- The extraction is processed and scored like the models' answers in `data/run_human_real/`.
+- Compare the human and the models only on the panel figures: the panel excludes long time courses, so it is not a sample of the whole benchmark set.
+
+The notebook `12_real_figures` reports all figures (models only) and the human panel (models and human), each with all values and under the 5 % rule.

@@ -5,7 +5,9 @@
 uv run python notebooks/meta_analysis/run.py [01 07 ...]
 ```
 
-`notebooks/data-analysis.ipynb` analyzes a single task (set `TASK`). `notebooks/meta_analysis/` holds the cross-task notebooks: error boxplots and distributions, task and factor effects, decimals, time/cost/tokens, model metadata, success classification, and bias and consistency.
+`notebooks/data-analysis.ipynb` analyzes a single task (set `TASK`). `notebooks/meta_analysis/` holds the cross-task notebooks: error boxplots and distributions, task and factor effects, decimals, time/cost/tokens, model metadata, success classification, human extraction and comparison, reasoning effort, extreme mistakes, summary statistics, the real-figure benchmark, and multi-panel paper figures.
+
+The real-figure benchmark has its own export and tables; see {doc}`real-figures`.
 
 ## Exported tables
 

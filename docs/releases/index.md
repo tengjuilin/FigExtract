@@ -11,6 +11,7 @@ First version of the benchmark.
 - Runner with per-setting cost estimates, per-model concurrency, and one result folder per model setting (`<model>@<effort>`).
 - Figure-style ablations (dpi, size, markers, palette, sorting, group counts).
 - Export to parquet, power analysis, and meta-analysis notebooks.
+- Real-figure benchmark on figures from published papers, with a benchmark-set rule, the 5 % rule and a 40-figure human panel.
 
 ## Development history
 

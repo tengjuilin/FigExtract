@@ -1,6 +1,7 @@
 """Human-extraction panel for the real-figure benchmark: a short, priority-ordered list of benchmark figures.
 
 Design (for a human with limited time):
+
 - Candidates: figures in the benchmark set (`real_select`), so every model has answered them (paired comparison),
   with at most `MAX_VALUES` truth values (very long time courses excluded) and at least `MIN_KEPT` values kept by
   the 5 % rule (so the figure contributes to the headline metrics).
