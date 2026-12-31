@@ -10,10 +10,11 @@ Usage (first cell of each notebook):
 error groups) that the helpers use. Importing the module applies the plot style. The state survives `%autoreload`
 (a reload re-executes this file in the same module dict, and the state is read back from it).
 Defines: `load`; `add_human` (human extraction as Model Settings "Human"; `load_results` then includes it); boxplot helpers (`box_panels`, `meta_box`, `meta_box_by_experiment`, `pooled`, `meta_box_pooled`,
-`stat_groups`, `screen_error_pools`, `group_box`, `model_scatter`, `pooled_summary`, `drop_successes`);
+`stat_groups`, `screen_error_pools`, `group_box`, `model_scatter`, `pooled_summary`, `drop_successes`); `panel_labels` (a, b, c, ... on the figures);
 per-model grid helpers; `factor_contrasts()`; `load_usage()`, `err_per_task`, `err_per_model`, `model_level_table()`.
 """
 import os
+import string
 import warnings
 from pathlib import Path
 
@@ -424,6 +425,22 @@ def _place_labels(ax, x, y, names, size, pad=0.03):
         if abs(ty - py) > 0.3 * line:
             ax.plot([px, x0 + (0 if x0 > px else tw)], [py, ty], transform=ax.transAxes, color="gray", lw=0.5,
                     alpha=0.7, zorder=1)
+
+def panel_labels(axs, size=14, above_title=False):
+    """Bold a, b, c, ... outside the top left corner of each panel, left to right then top to bottom (`axs` in row-major
+    order). The label ends just left of the panel, level with the title; if a title is wider than its panel, every label
+    of the figure moves left to clear it. above_title: one line above the titles instead, where the column gap is too
+    narrow for that. Call once the layout, titles and labels are final."""
+    axs = np.asarray(axs, dtype=object).ravel()
+    fig = axs[0].figure
+    fig.canvas.draw()  # final panel and title positions
+    pt = 72 / fig.dpi  # points per pixel
+    over = max((ax.get_window_extent().x0 - ax.title.get_window_extent().x0 for ax in axs if ax.get_title()), default=0) * pt
+    dx = 4 if above_title else 4 + max(over, 0)
+    dy = 6 + (1.4 * axs[0].title.get_fontsize() if above_title else 0)
+    for ax, letter in zip(axs, string.ascii_lowercase, strict=False):
+        ax.annotate(letter, (0, 1), xycoords="axes fraction", xytext=(-dx, dy), textcoords="offset points", ha="right",
+                    va="baseline", fontsize=size, fontweight="bold", annotation_clip=False)
 
 def pooled_summary(pdf=None, metric="Percent Absolute Screen Error", values="median", rank=None, fmt="{:.3f}"):
     """1 x 4 summary of `metric` per Model Settings: boxes for (a) all values, (b) central, (c) error (shared y, rows
