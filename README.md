@@ -28,7 +28,7 @@ uv run python -m ipykernel install --user --name figextract --display-name "fige
 ## Running the benchmark
 
 ```bash
-# 1. Generate figures and ground truth into data/figures/
+# 1. Generate figures and ground truth into data/figures_synthetic/
 uv run python -m figextract.generate --all --contact-sheet
 
 # 2. (Optional) run the tests, including an end-to-end run with a mock model ($0)
@@ -70,6 +70,6 @@ uv run python notebooks/meta_analysis/run.py [01 07 ...]
 | `configs/` | models, pricing, model metadata |
 | `notebooks/` | single-task and meta-analysis notebooks |
 | `docs/` | Sphinx documentation (`uv run --group docs sphinx-build -b html docs docs/_build/html`), incl. `releases/dev-history.md` |
-| `data/` (`figures/`, `run_logs/`, `run_results/`) | generated, gitignored |
+| `data/` (`figures_synthetic/`, `figures_real/`, `run_human_synthetic/`, `run_logs/`, `run_results/`) | generated, gitignored |
 
 Design decisions and conventions are recorded in `CLAUDE.md`.

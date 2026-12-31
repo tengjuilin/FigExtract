@@ -82,7 +82,7 @@ The documentation sources are plain Markdown in `docs/` of the repository; every
 - Use `uv` (`uv sync`, `uv run ...`). Never print or commit `OPENROUTER_API_KEY`.
 - Run `figextract.run` without `--yes` first; it only estimates cost.
 - Re-scoring after parser or scorer changes is free: `uv run python -m figextract.rescore data/run_logs/<dir>`. Never re-run models for that.
-- `data/` (`figures/`, `run_logs/`, `run_results/`) is generated and gitignored.
+- `data/` (`figures_synthetic/`, `figures_real/`, `run_human_synthetic/`, `run_logs/`, `run_results/`) is generated and gitignored.
 - Design decisions are recorded in `CLAUDE.md` at the repository root and summarized in {doc}`user-guide/design`.
 
 ```{toctree}

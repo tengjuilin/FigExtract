@@ -21,7 +21,7 @@ Test whether a change in figure appearance changes accuracy. Styled figures use 
 uv run python -m figextract.generate --all --style dpi_75
 ```
 
-Styled data go to `data/figures/_styles/dpi_75/<task>/`.
+Styled data go to `data/figures_synthetic/_styles/dpi_75/<task>/`.
 
 ## 3. Run the same tasks with and without the style
 

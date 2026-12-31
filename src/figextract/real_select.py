@@ -1,4 +1,4 @@
-"""Which real figures enter the benchmark (user decision 2026-12-15, data/real/CLAUDE.md).
+"""Which real figures enter the benchmark (user decision 2026-12-15, data/figures_real/CLAUDE.md).
 
 Rule, per `Experiment`:
   1. at most `MAX_ALL` (30) figures: use all of them;
@@ -15,7 +15,7 @@ Figures with no chromatic pixel (black and grey only) count as one palette.
 
 Usage::
 
-    uv run python -m figextract.real_select            # write data/real/selection.csv and print the counts
+    uv run python -m figextract.real_select            # write data/figures_real/selection.csv and print the counts
 
 `real_run` uses `selected_figures()` by default (pass `--all-figures` to run every figure); `real_export`
 adds the column `Selected` from the same selection.

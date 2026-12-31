@@ -4,7 +4,7 @@ A `FigureStyle` changes how figures look (resolution, size, markers, colors, gro
 density) without changing the task. The default style `baseline` reproduces the benchmark figures
 byte-for-byte. Same seeds + different style = paired comparisons against the baseline figures.
 
-Styled data lives in data/figures/_styles/<style>/<task>/ so the baseline data is never touched.
+Styled data lives in data/figures_synthetic/_styles/<style>/<task>/ so the baseline data is never touched.
 """
 
 from __future__ import annotations

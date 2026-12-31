@@ -138,7 +138,7 @@ def load(results=RESULTS, prompt=PROMPT, experiments=EXPERIMENTS):
 
 
 HUMAN = "Human"  # Model / Model Settings label of the human extraction
-HUMAN_VALUES = Path(__file__).resolve().parents[2] / "data" / "human" / "processed" / "values_long.csv"
+HUMAN_VALUES = Path(__file__).resolve().parents[2] / "data" / "run_human_synthetic" / "processed" / "values_long.csv"
 HUMAN_ADDED: bool = globals().get("HUMAN_ADDED", False)  # set by add_human(); load_results then appends the human
 _HUMAN_METRICS = ["Ground Truth", "Annotated", "Error", "Percent Error", "Percent Screen Error", "Absolute Error",
                   "Percent Absolute Error", "Percent Absolute Screen Error", "log Percent Absolute Error",

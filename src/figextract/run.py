@@ -89,7 +89,7 @@ def main() -> None:
     ap.add_argument("--first-figure", type=int, default=0)
     ap.add_argument("--epochs", type=int)
     ap.add_argument("--prompts", nargs="*")
-    ap.add_argument("--style", choices=sorted(STYLES), help="figure-appearance ablation (data/figures/_styles/<style>)")
+    ap.add_argument("--style", choices=sorted(STYLES), help="figure-appearance ablation (data/figures_synthetic/_styles/<style>)")
     ap.add_argument("--image-detail", choices=["auto", "low", "high"], help="image detail sent to the model (default high)")
     ap.add_argument("--reasoning", help="override reasoning_effort for all models")
     ap.add_argument("--max-connections", type=int, default=10, help="concurrent API calls per model")

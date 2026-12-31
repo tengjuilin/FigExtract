@@ -1,4 +1,4 @@
-"""Real-figure benchmark (data/real): truth round-trips through parser and scorer; mock end-to-end.
+"""Real-figure benchmark (data/figures_real): truth round-trips through parser and scorer; mock end-to-end.
 
 Skipped when no paper has been imported (data/ is gitignored).
 """

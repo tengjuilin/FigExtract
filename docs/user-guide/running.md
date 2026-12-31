@@ -3,7 +3,7 @@
 The benchmark runs in five steps. Every command is run from the repository root.
 
 ```bash
-# 1. Generate figures and ground truth into data/figures/
+# 1. Generate figures and ground truth into data/figures_synthetic/
 uv run python -m figextract.generate --all --contact-sheet
 
 # 2. (Optional) run the tests, including an end-to-end run with a mock model ($0)
@@ -34,7 +34,7 @@ uv run python -m figextract.power
 
 | Command | Purpose | Calls models? |
 | --- | --- | --- |
-| `python -m figextract.generate --all [--contact-sheet] [--style S]` | render figures and truth into `data/figures/` | no |
+| `python -m figextract.generate --all [--contact-sheet] [--style S]` | render figures and truth into `data/figures_synthetic/` | no |
 | `python -m figextract.run --phase full` / `--tasks T ...` | estimate cost; with `--yes`, run | only with `--yes` |
 | `python -m figextract.export data/run_logs/<dir> --out data/run_results/<dir> --per-model` | logs → parquet | no |
 | `python -m figextract.rescore data/run_logs/<dir>` | re-score existing logs | no |

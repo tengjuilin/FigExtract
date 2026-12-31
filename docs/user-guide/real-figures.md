@@ -6,7 +6,7 @@ The real-figure benchmark is separate from the synthetic one: its own modules (`
 
 ## Data
 
-The data are gitignored and live under `data/real/<doi folder>/`. Per paper: `article.pdf` and source data (inputs, never edited), and `output/` with the extraction deliverables (`<doi>-stats.xlsx`, `<doi>-plots.zip`) and the imported files:
+The data are gitignored and live under `data/figures_real/<doi folder>/`. Per paper: `article.pdf` and source data (inputs, never edited), and `output/` with the extraction deliverables (`<doi>-stats.xlsx`, `<doi>-plots.zip`) and the imported files:
 
 | File | Content |
 | --- | --- |
@@ -15,7 +15,7 @@ The data are gitignored and live under `data/real/<doi folder>/`. Per paper: `ar
 | `figures/<stem>.png` | one plot per PNG, 450 DPI |
 | `truth/<stem>.csv` | ground truth, columns = the Experiment's `TaskSpec.columns` |
 
-A figure is identified by its PNG stem (`Figure`), which contains the DOI and panel. Per-paper extraction notes, and the workflow to add a paper, are in `data/real/CLAUDE.md`.
+A figure is identified by its PNG stem (`Figure`), which contains the DOI and panel. Per-paper extraction notes, and the workflow to add a paper, are in `data/figures_real/CLAUDE.md`.
 
 ### Truth conventions
 
@@ -40,7 +40,7 @@ Style groups:
 
 Rationale: papers reuse one plot style across many panels, so the large Experiments are dominated by near-identical figures. Keeping one per style makes the figures closer to independent; the small Experiments keep everything because they have few figures to spare.
 
-The set is recomputed on every `real_run` and `real_export`, so it follows new imports: a new paper can push an Experiment over 30 or change which figure is first in a group. `python -m figextract.real_select` writes `data/real/selection.csv` (style group, `Selected`, `Reason` per figure) and prints the counts.
+The set is recomputed on every `real_run` and `real_export`, so it follows new imports: a new paper can push an Experiment over 30 or change which figure is first in a group. `python -m figextract.real_select` writes `data/figures_real/selection.csv` (style group, `Selected`, `Reason` per figure) and prints the counts.
 
 ## Scoring rules for analyses
 

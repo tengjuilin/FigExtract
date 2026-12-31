@@ -14,7 +14,7 @@ One figure (index 0) of a few tasks. Task names read `{kind}plot_{orientation}[_
 | `violinplot_vertical_error_point_log` | ![](../_static/examples/violinplot_vertical_error_point_log.png) | Median, Q1, Q3 on a log axis |
 | `pie` | ![](../_static/examples/pie.png) | percentage per slice |
 
-Generate any task's figures with `uv run python -m figextract.generate <task>`; they appear in `data/figures/<task>/figures/`.
+Generate any task's figures with `uv run python -m figextract.generate <task>`; they appear in `data/figures_synthetic/<task>/figures/`.
 
 ## Prompt, answer and scores
 
@@ -41,7 +41,7 @@ C,74.9,61.5,79.4
 D,23.1,14.9,32.3
 ```
 
-Each value is scored against the truth in `data/figures/boxplot_vertical_error/truth/0.csv`. The axis spans 0–100, so % screen error = error / 100:
+Each value is scored against the truth in `data/figures_synthetic/boxplot_vertical_error/truth/0.csv`. The axis spans 0–100, so % screen error = error / 100:
 
 | Group | Stat | Truth | Answer | % relative error | % screen error | Success (screen < 1 %) |
 | --- | --- | --- | --- | --- | --- | --- |

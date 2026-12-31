@@ -1,7 +1,7 @@
-"""Inspect task for the real-figure benchmark (data/real, see data/real/CLAUDE.md).
+"""Inspect task for the real-figure benchmark (data/figures_real, see data/figures_real/CLAUDE.md).
 
 One Inspect task per canonical `Experiment`; its samples are every real figure of that Experiment across
-all imported papers (``data/real/**/output/figures.csv``). Prompt, parser and per-value errors are the
+all imported papers (``data/figures_real/**/output/figures.csv``). Prompt, parser and per-value errors are the
 synthetic benchmark's (`v1_unified`, `parse_completion`, `value_errors`); the only change is the axis:
 |% screen error| uses each figure's own `Axis Min` / `Axis Max` (decades on log axes; pie 100 pp).
 
@@ -25,13 +25,12 @@ from inspect_ai.scorer import Score, Target, scorer
 from inspect_ai.solver import TaskState, generate
 
 from .parsing import normalize_label, parse_completion
-from .paths import DATA_DIR
+from .paths import REAL_DIR
 from .prompts import build_prompt
 from .scoring import nanmean, nanmedian, summarize
 from .specs import TaskSpec, get_spec
 from .tasks import DEFAULT_MAX_TOKENS
 
-REAL_DIR = DATA_DIR / "real"
 DATASET_MARKER = "real"  # logged as task arg `style`, so the budget ledger keeps real runs apart from synthetic ones
 META_COLS = ["DOI", "Panel", "Plot Title", "Error Bar Type", "Error Bar Level", "Error Bar Symmetric",
              "Axis Min", "Axis Max", "Plot Kind", "Orientation", "Error Bars", "Raw Points", "Design", "Axis"]
@@ -121,7 +120,7 @@ def build_real_dataset(experiment: str, figures: list[str] | None = None, image_
     rows = rows[rows["Experiment"] == experiment]
     if figures:
         rows = rows[rows["Figure"].isin(figures)]
-    text = build_prompt(spec, "v1_unified")  # unchanged for real figures (data/real/CLAUDE.md)
+    text = build_prompt(spec, "v1_unified")  # unchanged for real figures (data/figures_real/CLAUDE.md)
     samples = []
     for _, r in rows.iterrows():
         truth = read_truth(r["truth_csv"], spec)

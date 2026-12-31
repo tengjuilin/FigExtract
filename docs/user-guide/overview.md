@@ -16,4 +16,4 @@ FigExtract measures how accurately an LLM reads numbers off a scientific figure.
 | `configs/` | models, pricing, model metadata |
 | `notebooks/` | single-task and meta-analysis notebooks |
 | `docs/` | this documentation |
-| `data/` (`figures/`, `run_logs/`, `run_results/`) | generated, gitignored |
+| `data/` (`figures_synthetic/`, `figures_real/`, `run_human_synthetic/`, `run_logs/`, `run_results/`) | generated, gitignored |

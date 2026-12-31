@@ -1,4 +1,4 @@
-"""Runner for the real-figure benchmark (data/real). Separate from `figextract.run` (synthetic benchmark).
+"""Runner for the real-figure benchmark (data/figures_real). Separate from `figextract.run` (synthetic benchmark).
 
 Usage::
 
@@ -68,7 +68,7 @@ def main() -> None:
     figs = load_figures()
     n_all = len(figs)
     if not args.all_figures:
-        sel = selected_figures()  # also writes data/real/selection.csv
+        sel = selected_figures()  # also writes data/figures_real/selection.csv
         figs = figs[figs["Figure"].isin(sel.loc[sel["Selected"], "Figure"])]
         print(f"benchmark set (figextract.real_select): {len(figs)} of {n_all} imported figures")
     if args.experiments:

@@ -8,7 +8,7 @@ Run one model on one task with five figures, then look at the results. This call
 uv run python -m figextract.generate barplot_vertical_error
 ```
 
-This writes 25 figures and their ground truth to `data/figures/barplot_vertical_error/`:
+This writes 25 figures and their ground truth to `data/figures_synthetic/barplot_vertical_error/`:
 
 | Path | Contents |
 | --- | --- |
@@ -16,7 +16,7 @@ This writes 25 figures and their ground truth to `data/figures/barplot_vertical_
 | `raw/<i>.csv` | the replicate data behind the figure |
 | `truth/<i>.csv` | the true statistics (here `Group,Mean,SD`) |
 
-Figures are deterministic: regenerating gives identical files. Use `--all` to generate every task, and `--contact-sheet` to also write overview images (`data/figures/contact_sheet_*.png`).
+Figures are deterministic: regenerating gives identical files. Use `--all` to generate every task, and `--contact-sheet` to also write overview images (`data/figures_synthetic/contact_sheet_*.png`).
 
 ## 2. Estimate the cost
 

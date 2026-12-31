@@ -3,7 +3,7 @@
     uv run python -m figextract.generate --all [--n-figures 25] [--contact-sheet]
     uv run python -m figextract.generate 01_barplot_vertical 79_pie
 
-Layout: data/figures/<task>/figures/{i}.png, data/figures/<task>/truth/{i}.csv, data/figures/<task>/raw/{i}.csv
+Layout: data/figures_synthetic/<task>/figures/{i}.png, data/figures_synthetic/<task>/truth/{i}.csv, data/figures_synthetic/<task>/raw/{i}.csv
 """
 
 from __future__ import annotations

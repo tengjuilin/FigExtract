@@ -2,8 +2,8 @@
 
 Usage::
 
-    uv run python -m figextract.real_import data/real/<doi folder>/output            # skip if already imported
-    uv run python -m figextract.real_import data/real/<doi folder>/output --force    # overwrite
+    uv run python -m figextract.real_import data/figures_real/<doi folder>/output            # skip if already imported
+    uv run python -m figextract.real_import data/figures_real/<doi folder>/output --force    # overwrite
 
 Reads ``<doi>-stats.xlsx`` and ``<doi>-plots.zip`` in the given ``output/`` folder and writes, next to them::
 
@@ -13,7 +13,7 @@ Reads ``<doi>-stats.xlsx`` and ``<doi>-plots.zip`` in the given ``output/`` fold
     figures/<stem>.png   PNGs unzipped flat
 
 Idempotent: without --force an output folder that already has figures.csv is left untouched. The workbook
-and ZIP are never modified. See data/real/CLAUDE.md for the conventions.
+and ZIP are never modified. See data/figures_real/CLAUDE.md for the conventions.
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ def import_output(folder: Path, force: bool = False) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("folders", nargs="+", type=Path, help="data/real/<doi folder>/output")
+    ap.add_argument("folders", nargs="+", type=Path, help="data/figures_real/<doi folder>/output")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
     for f in args.folders:
